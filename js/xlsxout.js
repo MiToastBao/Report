@@ -171,8 +171,10 @@
           function roc(X) { return '(YEAR(' + X + ')-1911)&TEXT(' + X + ',".mm.dd")'; }
           var Dm = '$D$' + row, Em = '$E$' + row, noD = 'AND(' + A + '="",' + B + '="")';
           var core = 'IF(' + noD + ',"",IF(' + A + '="","至"&' + roc(B) + ',IF(' + B + '="",' + roc(A) + '&"起",' + roc(A) + '&"～"&' + roc(B) + ')))';
-          // 圖例只寫適用期間（日期），不寫適用月份
-          var per = 'IF(' + noD + ',"","（"&' + core + '&"）")';
+          // v1.0.26（#77）圖例要連適用月份一起寫（季節性標準不寫月份就分不出哪條是哪一段）
+          var mon = 'IF(OR(' + Dm + '="",' + Em + '=""),"",' + Dm + '&"～"&IF(' + Em + '<' + Dm + ',"翌年","")&' + Em + '&"月")';
+          var both = 'IF(AND(' + core + '<>"",' + mon + '<>""),' + core + '&"，"&' + mon + ',' + core + '&' + mon + ')';
+          var per = 'IF(' + both + '="","","（"&' + both + '&"）")';
           nameCell.value = { formula: 'IF($C$' + row + '="","","標準值 "&$C$' + row + '&"' + unitTxt + '"&' + per + ')', result: txt };
           var vals = [];
           for (var i = 0; i < n; i++) {

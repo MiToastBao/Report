@@ -244,6 +244,11 @@
     var tickW = hide.yTicks ? 0 : Math.max.apply(null, sc.ticks.map(function (t) { return ctx.measureText(fmt(t, dec)).width; }));
     var stdList = o.std !== false ? (spec.stdLines || []).filter(function (l) { return l.v >= sc.min && l.v <= sc.max; }) : [];
     var band = []; // 放不進圖內的標準值標籤
+    // v1.0.26（#77）季節性標準（同一測項不同期間不同標準值，例如水溫 5～9 月 38℃、10～翌年 4 月 35℃）
+    // 一律改成像 pH 那樣統一列在圖上方，並寫出各自的適用月份；線還是照期間分段畫在圖內。
+    // 貼在線旁邊時只能標最長的那一段、又不能寫期間，看圖的人要自己對應哪一段是哪一個標準，容易看錯。
+    if (stdList.some(function (l) { return l.m1 && l.m2; }))
+      band = stdList.filter(function (l) { return l.lead !== false; }).sort(function (a, b) { return b.v - a.v; });
     // v1.0.16（#53）沒有標準值的測項標示「無標準值」：先放繪圖區左上角，會被長條擋住就放到圖上方說明列
     var NOSTD = '無標準值', noStd = o.std !== false && o.noStdText && !hide.stdText && !(spec.stdLines || []).length, noStdBand = false;
     var L, L0 = null;
@@ -433,10 +438,11 @@
           var r = { x: cands[c].x - 3, y: cands[c].y - 1, w: tw + 6, h: th + 2 };
           if (r.y < L.top + 1 || r.y + r.h > L.top + L.plotH - 1) continue;
           var hit = L.bars.some(function (b) { return r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y; }) ||
-            stdList.some(function (o2) { // 不可壓到其他標準線
-              if (o2 === ln) return false;
-              var yy = L.y(o2.v), ox0 = L.left + L.slot * (o2.i0 != null ? o2.i0 : 0), ox1 = L.left + L.slot * (o2.i1 != null ? o2.i1 + 1 : n);
-              return yy >= r.y - 1 && yy <= r.y + r.h + 1 && r.x < ox1 && r.x + r.w > ox0;
+            stdList.some(function (o2) { // 不可和其他標準線同高——就算左右沒重疊也不行
+              // （季節性標準最常見：35 ℃ 的字剛好接在 38 ℃ 線的尾巴後面、同一排，
+              //  看起來像是在標 38 那條。找不到乾淨位置時寧可整組移到上方說明列，
+              //  那裡會連適用期間一起寫出來，不會有誤會。）
+              return o2 !== ln && L.y(o2.v) >= r.y - 1 && L.y(o2.v) <= r.y + r.h + 1;
             }) ||
             L.labels.some(function (q) { return r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y; });
           if (!hit) ok = { x: r.x, y: r.y, w: r.w, h: r.h, tx: cands[c].x, ty: cands[c].y, txt: txt, color: stdColor(ln) };
@@ -630,10 +636,10 @@
     if (L.phases.length) {
       var phTop = L.top + L.plotH + 8 + L.labH + 2;    // 水平線（日期區底部）
       var phBot = phTop + L.phH - 6;                   // 階段列底部
-      // v1.0.22（#70）垂直線要不要往上穿過日期標籤區，看日期怎麼寫：
+      // v1.0.22（#70）、v1.0.25 補齊 30°／60°：垂直線要不要往上穿過日期標籤區，看日期怎麼寫：
       //   橫寫（0°）、直寫（90°）：每個標籤都待在自己那一格裡，往上穿過去不會壓到字（和 Excel 一樣）
-      //   斜寫（45°）：標籤是斜跨到隔壁格的，往上穿會從字中間劃過去，所以只框住階段那一列
-      var tickTop = L.rot === 45 ? phTop : L.top + L.plotH + 1;
+      //   斜寫（30°／45°／60°）：標籤是斜跨到隔壁格的，往上穿會從字中間劃過去，所以只框住階段那一列
+      var tickTop = (L.rot > 0 && L.rot < 90) ? phTop : L.top + L.plotH + 1;
       ctx.save();
       ctx.strokeStyle = '#8a93a6'; ctx.lineWidth = 1; ctx.fillStyle = '#3b4456';
       ctx.font = font(L.phfs, true);

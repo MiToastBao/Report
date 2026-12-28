@@ -212,7 +212,7 @@
       stdCands(stds, cat, st, item).forEach(function (s) {
         // v1.0.14：上限（不可超過）紅色、下限（要超過才合格）藍色；範圍（例 pH 6～9）下面那條是下限、上面那條是上限
         var md = s.mode || (s.lines.length >= 2 && /[~～至]/.test(s.text || '') ? 'range' : 'max'), lo = Math.min.apply(null, s.lines);
-        s.lines.forEach(function (v) { out.push({ v: v, bound: md === 'min' || (md === 'range' && v === lo && s.lines.length > 1) ? 'lo' : 'hi', label: s.label || '標準值', text: s.text, from: s.from || '', to: s.to || '', m1: s.m1 || 0, m2: s.m2 || 0, period: s.from || s.to ? periodNote0(s) : '', refs: [{ st: st, s: s, item: item }] }); }); // 圖上文字不寫適用月份（線的位置就代表月份）
+        s.lines.forEach(function (v) { out.push({ v: v, bound: md === 'min' || (md === 'range' && v === lo && s.lines.length > 1) ? 'lo' : 'hi', label: s.label || '標準值', text: s.text, from: s.from || '', to: s.to || '', m1: s.m1 || 0, m2: s.m2 || 0, period: s.from || s.to || (s.m1 && s.m2) ? periodNote(s) : '', refs: [{ st: st, s: s, item: item }] }); }); // 畫在線旁邊的文字不寫期間（線的位置就代表期間）；移到上方說明列時才會用到 period，季節性標準一定要寫出月份，否則看不出哪條是哪個月
       });
       return out;
     }

@@ -673,3 +673,51 @@ test('#69 測站順序：各測站並列時，系列與配色順序照 o.station
   const sa = Co.buildCharts(recs, [], Object.assign({}, o, { stations: ['C站', 'A站', 'B站'], mode: 'station' }));
   assert.deepEqual(sa.map(c => c.station), ['C站', 'A站', 'B站']);
 });
+
+test('#75 季節性標準：線分段正確，移到說明列的文字要寫出適用月份', () => {
+  const recs = [];
+  // 虛構：每月 1 筆，跨 113.05～114.04，夏季標準 38、冬季標準 35
+  ['2024-05-10', '2024-07-10', '2024-09-10', '2024-10-10', '2024-12-10', '2025-02-10', '2025-04-10', '2025-06-10']
+    .forEach((iso, i) => recs.push({ cat: '工區放流水', st: '甲站', iso, dl: iso, note: '', item: '水溫', raw: String(25 + i) }));
+  const stds = [
+    { cat: '工區放流水', st: '甲站', item: '水溫', text: '38', lines: [38], mode: 'max', m1: 5, m2: 9 },
+    { cat: '工區放流水', st: '甲站', item: '水溫', text: '35', lines: [35], mode: 'max', m1: 10, m2: 4 }
+  ];
+  const ch = Co.buildCharts(recs, stds, { cat: '工區放流水', period: {}, stations: ['甲站'], items: ['水溫'], mode: 'station', xmode: 'date', noteInLabel: 'auto' })[0];
+  // 每個日期只會被一條標準線蓋到，而且是正確的那一條（5～9 月＝38，10～翌年 4 月＝35）
+  ch.series[0].values.forEach((v, i) => {
+    const m = +v.iso.slice(5, 7), want = m >= 5 && m <= 9 ? 38 : 35;
+    const got = ch.stdLines.filter(l => i >= l.i0 && i <= l.i1).map(l => l.v);
+    assert.deepEqual(got, [want], v.iso + ' 應套用 ' + want);
+  });
+  // 線旁邊的文字不寫期間，但移到上方說明列時要寫出月份，否則分不出哪條是哪個月
+  const p = {}; ch.stdLines.forEach(l => { p[l.v] = l.period; });
+  assert.equal(p[38], '5～9月');
+  assert.equal(p[35], '10～翌年4月');
+  // 全年標準不受影響
+  const all = Co.buildCharts(recs, [{ cat: '工區放流水', st: '甲站', item: '水溫', text: '40', lines: [40], mode: 'max' }],
+    { cat: '工區放流水', period: {}, stations: ['甲站'], items: ['水溫'], mode: 'station', xmode: 'date', noteInLabel: 'auto' })[0];
+  assert.equal(all.stdLines[0].period, '');
+});
+
+test('#77 季節性標準：Excel 圖例要連適用月份一起寫', async () => {
+  global.self = global; global.window = global;
+  const ExcelJS = require('../vendor/exceljs.min.js'), JSZip = require('../vendor/jszip.min.js');
+  const XO = require('../js/xlsxout.js');
+  const recs = [];
+  ['2024-06-10', '2024-08-10', '2024-11-10', '2025-01-10'].forEach((iso, i) =>
+    recs.push({ cat: '工區放流水', st: '甲站', iso, dl: iso, note: '', item: '水溫', raw: String(25 + i) }));
+  const stds = [
+    { cat: '工區放流水', st: '甲站', item: '水溫', text: '38', lines: [38], mode: 'max', m1: 5, m2: 9 },
+    { cat: '工區放流水', st: '甲站', item: '水溫', text: '35', lines: [35], mode: 'max', m1: 10, m2: 4 }
+  ];
+  const ch = Co.buildCharts(recs, stds, { cat: '工區放流水', period: {}, stations: ['甲站'], items: ['水溫'], mode: 'station', xmode: 'date', noteInLabel: 'auto' });
+  const blob = await XO.build(ExcelJS, JSZip, { project: 'T', cat: '工區放流水', periodText: '全部', tables: [], charts: ch, mode: 'station', std: true, zero: false, yRange: {}, stdSites: false, chartType: 'bar', phase: true });
+  const buf = Buffer.isBuffer(blob) ? blob : Buffer.from(await new Response(blob).arrayBuffer());
+  const z = await JSZip.loadAsync(buf);
+  let xml = '';
+  for (const f of Object.keys(z.files)) if (/worksheets\/sheet\d+\.xml$/.test(f)) xml += await z.file(f).async('string');
+  assert.ok(/標準值 38（5～9月）/.test(xml), '圖例要寫出 5～9月');
+  assert.ok(/標準值 35（10～翌年4月）/.test(xml), '圖例要寫出 10～翌年4月');
+  assert.ok(/翌年/.test(xml) && /MONTH\(/.test(xml), '月份要用公式算，改標準值設定表會跟著變');
+});
