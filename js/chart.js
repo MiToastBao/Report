@@ -295,7 +295,7 @@
       L.xtH = L.xtLines.length ? L.xtLines.length * (fs.axis + 4) + 6 : 0;
       // v1.0.21（#66）施工階段區間：X 軸標籤下方一條橫線＋中間寫一次階段名稱，放在 X 軸標題上方
       L.phases = (hide.phase || !spec.phases) ? [] : spec.phases.slice();
-      L.phH = L.phases.length ? fs.tick * 1.3 + 12 : 0;
+      L.phH = L.phases.length ? fs.tick * 1.5 + 10 : 0;
       L.bottom = 10 + L.labH + 8 + L.phH + L.xtH + L.legH + 6;
       L.plotH = Math.max(220, H0 - L.top - L.bottom);
       ctx.font = font(fs.axis);
@@ -325,11 +325,13 @@
           p.vert = ctx.measureText(p.txt).width > L.slot * (p.i1 - p.i0 + 1) - padPh;
           if (p.vert) vertW = Math.max(vertW, ctx.measureText(p.txt).width);
         });
-        var phH2 = (vertW ? vertW + L.phfs + 6 : L.phfs * 1.3) + 12;
+        var phH2 = (vertW ? vertW + 10 : L.phfs * 1.5) + 10;
         L.bottom += phH2 - L.phH; L.phH = phH2;
         L.plotH = Math.max(220, H0 - L.top - L.bottom);
       }
-      // 拼圖時同一張大圖每格都留一樣的區間高度，X 軸才會對齊（o.minPhH＝其他格用到最高的）
+      // v1.0.21（#68）拼圖時同一張大圖每格的 X 軸標籤區與階段列都留一樣高，X 軸才會對齊
+      // （o.minLabH、o.minPhH＝其他格用到最高的）
+      if (o.minLabH > L.labH) { L.bottom += o.minLabH - L.labH; L.labH = o.minLabH; L.plotH = Math.max(220, H0 - L.top - L.bottom); }
       if (o.minPhH > L.phH) { L.bottom += o.minPhH - L.phH; L.phH = o.minPhH; L.plotH = Math.max(220, H0 - L.top - L.bottom); }
       L.H = L.top + L.plotH + L.bottom;
       L.y = function (v) { return L.top + L.plotH - (v - sc.min) / (sc.max - sc.min) * L.plotH; };
@@ -580,23 +582,38 @@
         ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(c, 0, 0); ctx.restore();
       }
     });
-    // v1.0.21（#66）施工階段區間：每一段畫一條兩端帶短豎線的橫線，中間只寫一次階段名稱
+    // v1.0.21（#66、#68）施工階段區間：照 Excel 兩層類別軸的畫法——日期與階段之間一條水平線，
+    // 每個區間的左右邊界各一條垂直線（貫穿日期標籤區與階段列），階段名稱寫在格子裡置中。
+    // 用垂直線分界，日期斜寫或直寫時也看得出哪幾根長條屬於哪一段。
     if (L.phases.length) {
-      var phY = L.top + L.plotH + 8 + L.labH + 7;
+      var phTop = L.top + L.plotH + 8 + L.labH + 2;    // 水平線（日期區底部）
+      var phBot = phTop + L.phH - 6;                   // 階段列底部
+      var tickTop = L.top + L.plotH + 1;               // 垂直線從 X 軸正下方開始
       ctx.save();
       ctx.strokeStyle = '#8a93a6'; ctx.lineWidth = 1; ctx.fillStyle = '#3b4456';
       ctx.font = font(L.phfs, true);
+      var edges = {};                                   // 相鄰兩段共用的邊界只畫一條
       L.phases.forEach(function (p) {
-        var x0 = L.left + L.slot * p.i0 + 3, x1 = L.left + L.slot * (p.i1 + 1) - 3, xm = (x0 + x1) / 2;
-        ctx.beginPath();
-        ctx.moveTo(x0 + 0.5, phY - 3.5); ctx.lineTo(x0 + 0.5, phY + 3.5);       // 左端點
-        ctx.moveTo(x0, phY + 0.5); ctx.lineTo(x1, phY + 0.5);                   // 橫線
-        ctx.moveTo(x1 - 0.5, phY - 3.5); ctx.lineTo(x1 - 0.5, phY + 3.5);       // 右端點
-        ctx.stroke();
-        if (p.vert) {
-          ctx.save(); ctx.translate(xm, phY + 6); ctx.rotate(-Math.PI / 2);
-          ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(p.txt, 0, 0); ctx.restore();
-        } else { ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(p.txt, xm, phY + 5); }
+        edges[Math.round(L.left + L.slot * p.i0)] = 1;
+        edges[Math.round(L.left + L.slot * (p.i1 + 1))] = 1;
+      });
+      ctx.beginPath();
+      // 水平線只畫在有階段的那幾段上
+      L.phases.forEach(function (p) {
+        ctx.moveTo(L.left + L.slot * p.i0, phTop + 0.5);
+        ctx.lineTo(L.left + L.slot * (p.i1 + 1), phTop + 0.5);
+      });
+      Object.keys(edges).forEach(function (x) {
+        var xe = Math.min(L.left + L.plotW, Math.max(L.left, +x)) + 0.5;
+        ctx.moveTo(xe, tickTop); ctx.lineTo(xe, phBot);
+      });
+      ctx.stroke();
+      L.phases.forEach(function (p) {
+        var xm = L.left + L.slot * (p.i0 + (p.i1 - p.i0 + 1) / 2), ty = (phTop + phBot) / 2;
+        if (p.vert) {   // 區間很窄時直寫，一樣在這一列的正中間
+          ctx.save(); ctx.translate(xm, ty); ctx.rotate(-Math.PI / 2);
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.txt, 0, 0); ctx.restore();
+        } else { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.txt, xm, ty + 1); }
       });
       ctx.restore();
     }
@@ -768,13 +785,17 @@
     var cells = specs.slice(0, cols * rows).map(function (sp) {
       var cv = mk();
       var r = draw(cv, sp, dopt(chh));
-      return { cv: cv, h: r.height, sp: sp, rot: r.layout.rot, phH: r.layout.phH || 0 };
+      return { cv: cv, h: r.height, sp: sp, rot: r.layout.rot, phH: r.layout.phH || 0, labH: r.layout.labH || 0 };
     });
-    // X 軸寫法統一成最斜的那格（同一張大圖有斜寫又有直寫不好看）；施工階段區間的高度也統一，X 軸才對齊
+    // X 軸寫法統一成最斜的那格（同一張大圖有斜寫又有直寫不好看）；
+    // v1.0.21（#68）X 軸標籤區與施工階段列的高度也一起統一，每格的 X 軸才會對齊在同一條線上
     var maxRot = Math.max.apply(null, cells.map(function (c) { return c.rot; }).concat([0]));
+    var dopt0 = dopt; dopt = function (h, extra) { return Object.assign(dopt0(h), { minRot: maxRot }, extra || {}); };
+    cells.forEach(function (c) { if (c.rot < maxRot) { var r = draw(c.cv, c.sp, dopt(chh)); c.h = r.height; c.rot = r.layout.rot; c.phH = r.layout.phH || 0; c.labH = r.layout.labH || 0; } });
     var maxPhH = Math.max.apply(null, cells.map(function (c) { return c.phH; }).concat([0]));
-    var dopt0 = dopt; dopt = function (h) { return Object.assign(dopt0(h), { minRot: maxRot, minPhH: maxPhH }); };
-    cells.forEach(function (c) { if (c.rot < maxRot || c.phH < maxPhH) { var r = draw(c.cv, c.sp, dopt(chh)); c.h = r.height; c.rot = r.layout.rot; c.phH = r.layout.phH || 0; } });
+    var maxLabH = Math.max.apply(null, cells.map(function (c) { return c.labH; }).concat([0]));
+    var dopt1 = dopt; dopt = function (h) { return dopt1(h, { minPhH: maxPhH, minLabH: maxLabH }); };
+    cells.forEach(function (c) { if (c.phH < maxPhH || c.labH < maxLabH) { var r = draw(c.cv, c.sp, dopt(chh)); c.h = r.height; c.rot = r.layout.rot; c.phH = r.layout.phH || 0; c.labH = r.layout.labH || 0; } });
     // 每格高度不一（X 軸標籤斜寫、圖例多列）時，全部用最高的那格重畫，格子大小一致、標題對齊
     var boxH = Math.max.apply(null, cells.map(function (c) { return c.h; }).concat([chh]));
     cells.forEach(function (c) { if (c.h < boxH) c.h = draw(c.cv, c.sp, dopt(boxH)).height; });
