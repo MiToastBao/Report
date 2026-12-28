@@ -1210,7 +1210,7 @@
       formInitPid = st.pid;
       if (f.mode) setRadio('gMode', f.mode); if (f.x) setRadio('gX', f.x); if (f.split) setRadio('gSplit', f.split);
       ['gStd', 'gZero', 'gND', 'gLT', 'gNA', 'gPH', 'gStTitle', 'gStdAxis', 'gGridTitle', 'gNoStd', 'gStdOut'].forEach(function (id) { if (f[id] != null) $(id).checked = f[id]; });
-      ['gShTitle', 'gShYTitle', 'gShYTicks', 'gShXTicks', 'gShStd', 'gStdSites', 'gShXTitle'].forEach(function (id) { if (f[id] != null) $(id).checked = f[id]; });
+      ['gShTitle', 'gShYTitle', 'gShYTicks', 'gShXTicks', 'gShStd', 'gStdSites', 'gShXTitle', 'gShNote', 'gShPhase'].forEach(function (id) { if (f[id] != null) $(id).checked = f[id]; });
       if (f.xTitle != null) $('gXTitle').value = f.xTitle;
       syncStdOut();
       if (f.fk) $('gFk').value = String(f.fk);
@@ -1417,7 +1417,9 @@
     $('gStTitleLab').hidden = m !== 'station';
     txtSum();
   }
-  ['gShTitle', 'gShYTitle', 'gShYTicks', 'gShXTicks', 'gShStd', 'gStdSites', 'gShXTitle', 'gXTitle', 'gFk'].forEach(function (id) { $(id).addEventListener('change', function () { saveForm(); txtSum(); redrawCharts(); }); });
+  ['gShTitle', 'gShYTitle', 'gShYTicks', 'gShXTicks', 'gShStd', 'gStdSites', 'gShXTitle', 'gShPhase', 'gXTitle', 'gFk'].forEach(function (id) { $(id).addEventListener('change', function () { saveForm(); txtSum(); redrawCharts(); }); });
+  // v1.0.21（#66）備註開關會改變 X 軸標籤本身（cats），不是只重畫：重新產生一次圖
+  $('gShNote').addEventListener('change', function () { saveForm(); if (lastCharts && lastCharts.length) $('gGo').click(); });
   // 收合時標題列顯示目前設定摘要
   function txtSum() {
     var m = radio('gMode');
@@ -1482,14 +1484,14 @@
   function checkedVals(id) { return Array.prototype.map.call($(id).querySelectorAll('input:checked'), function (c) { return c.value; }); }
   function saveForm() {
     if (!st.pid) return;
-    st.meta.chartForm = { cat: $('gCat').value, fromY: +$('gFromY').value, fromM: +$('gFromM').value, toY: +$('gToY').value, toM: +$('gToM').value, mode: radio('gMode'), x: radio('gX'), split: radio('gSplit'), sts: checkedVals('gSts'), items: checkedVals('gItems'), gStd: $('gStd').checked, gZero: $('gZero').checked, gND: $('gND').checked, gLT: $('gLT').checked, gNA: $('gNA').checked, gPH: $('gPH').checked, gStTitle: $('gStTitle').checked, gStdAxis: $('gStdAxis').checked, grid: $('gGrid').value, gridC: +$('gGridC').value, gridR: +$('gGridR').value, gGridTitle: $('gGridTitle').checked, gShTitle: $('gShTitle').checked, gShYTitle: $('gShYTitle').checked, gShYTicks: $('gShYTicks').checked, gShXTicks: $('gShXTicks').checked, gShStd: $('gShStd').checked, gStdSites: $('gStdSites').checked, gShXTitle: $('gShXTitle').checked, xTitle: $('gXTitle').value, gNoStd: $('gNoStd').checked, gStdOut: $('gStdOut').checked, type: radio('gType'), fk: +$('gFk').value, leg: radio('gLeg') };
+    st.meta.chartForm = { cat: $('gCat').value, fromY: +$('gFromY').value, fromM: +$('gFromM').value, toY: +$('gToY').value, toM: +$('gToM').value, mode: radio('gMode'), x: radio('gX'), split: radio('gSplit'), sts: checkedVals('gSts'), items: checkedVals('gItems'), gStd: $('gStd').checked, gZero: $('gZero').checked, gND: $('gND').checked, gLT: $('gLT').checked, gNA: $('gNA').checked, gPH: $('gPH').checked, gStTitle: $('gStTitle').checked, gStdAxis: $('gStdAxis').checked, grid: $('gGrid').value, gridC: +$('gGridC').value, gridR: +$('gGridR').value, gGridTitle: $('gGridTitle').checked, gShTitle: $('gShTitle').checked, gShYTitle: $('gShYTitle').checked, gShYTicks: $('gShYTicks').checked, gShXTicks: $('gShXTicks').checked, gShStd: $('gShStd').checked, gStdSites: $('gStdSites').checked, gShXTitle: $('gShXTitle').checked, xTitle: $('gXTitle').value, gShNote: $('gShNote').checked, gShPhase: $('gShPhase').checked, gNoStd: $('gNoStd').checked, gStdOut: $('gStdOut').checked, type: radio('gType'), fk: +$('gFk').value, leg: radio('gLeg') };
     saveMeta();
   }
   function drawOpts(scale) {
     return { scale: scale, std: $('gStd').checked, stdAxis: $('gStdAxis').checked, zero: $('gZero').checked, marks: { nd: $('gND').checked, lt: $('gLT').checked, na: $('gNA').checked, ph: $('gPH').checked }, stationInTitle: $('gStTitle').checked, yRange: yrOf((lastChartOpts && lastChartOpts.cat) || $('gCat').value),
       // v1.0.16（#50、#51）文字顯示與大小：四種圖都適用（Excel 圖表不受影響）
       chartType: radio('gType'), fontScale: +$('gFk').value || 1, noStdText: $('gNoStd').checked, stdOutText: $('gStdOut').checked, stdSites: $('gStdSites').checked, xTitle: $('gShXTitle').checked ? ($('gXTitle').value.trim() || '採樣日期') : '',
-      hide: { title: !$('gShTitle').checked, yTitle: !$('gShYTitle').checked, yTicks: !$('gShYTicks').checked, xTicks: !$('gShXTicks').checked, stdText: !$('gShStd').checked, legend: legMode() === 'none' } };
+      hide: { title: !$('gShTitle').checked, yTitle: !$('gShYTitle').checked, yTicks: !$('gShYTicks').checked, xTicks: !$('gShXTicks').checked, stdText: !$('gShStd').checked, legend: legMode() === 'none', phase: !$('gShPhase').checked } };
   }
   $('gGo').addEventListener('click', function () {
     if (!needProject()) return;
@@ -1500,7 +1502,7 @@
     var cg = Co.catalog(st.recs, cat, periodSel());
     var chartItems = items.filter(function (i) { return !cg.textItems[i]; });
     var mode = radio('gMode');
-    var o = { cat: cat, period: periodSel(), stations: sts, items: chartItems, mode: baseMode(mode), xmode: radio('gX'), noteInLabel: 'auto' };
+    var o = { cat: cat, period: periodSel(), stations: sts, items: chartItems, mode: baseMode(mode), xmode: radio('gX'), noteInLabel: $('gShNote').checked ? 'auto' : 'no' };
     var charts = applyAlias(Co.buildCharts(st.recs, st.stds, o), cat);
     lastCharts = charts; lastChartOpts = Object.assign({}, o, { tableItems: items, mode: mode });
     lastGrids = null;
@@ -1690,7 +1692,7 @@
     var o = lastChartOpts, p = cur();
     var tables = Co.reportTables(st.recs, st.stds, { cat: o.cat, period: o.period, stations: o.stations, items: o.tableItems, split: radio('gSplit') });
     $('gMsg').textContent = '產生 Excel 中…';
-    XO.build(window.ExcelJS, window.JSZip, { project: p ? (p.code ? p.code + ' ' : '') + p.name : '', cat: o.cat, periodText: periodText(o.period), tables: tables, charts: pickedCharts(), mode: baseMode(o.mode), std: $('gStd').checked, zero: $('gZero').checked, yRange: yrOf(o.cat), stdSites: $('gStdSites').checked, chartType: radio('gType') })
+    XO.build(window.ExcelJS, window.JSZip, { project: p ? (p.code ? p.code + ' ' : '') + p.name : '', cat: o.cat, periodText: periodText(o.period), tables: tables, charts: pickedCharts(), mode: baseMode(o.mode), std: $('gStd').checked, zero: $('gZero').checked, yRange: yrOf(o.cat), stdSites: $('gStdSites').checked, chartType: radio('gType'), phase: $('gShPhase').checked })
       .then(function (buf) { download(safeName(fileBase()) + '.xlsx', buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); $('gMsg').textContent = '已下載 Excel'; })
       .catch(function (e) { $('gMsg').textContent = ''; toast('Excel 產生失敗：' + e.message, true); });
   });

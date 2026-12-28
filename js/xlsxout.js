@@ -103,27 +103,37 @@
     var plan = { sheet: name, charts: [] };
     ws.getCell(1, 1).value = group.title; ws.getCell(1, 1).font = Object.assign({}, FONT, { bold: true, size: 13 });
     var r = 3, maxCols = 2;
-    group.charts.forEach(function (s) { maxCols = Math.max(maxCols, s.series.length + 2); });
+    group.charts.forEach(function (s) { maxCols = Math.max(maxCols, s.series.length + 3); });
     var col0 = Math.max(maxCols + 1, info.std !== false ? 8 : 5); // 標準值設定表用到 A～F 欄，圖放在它右邊
     group.charts.forEach(function (spec) {
       var hr = r, n = spec.cats.length;
-      var hc = ws.getCell(hr, 1); hc.value = spec.kind === 'item' ? '採樣日期／測站' : '採樣日期'; styleCell(hc, { bold: true, head: true });
+      // v1.0.21（#66）有施工階段區間時：A 欄施工階段、B 欄採樣日期，Excel 會自己把連續相同的階段
+      // 合併寫在日期下方一次（原生兩層類別軸）；沒有階段或關掉區間時維持原本的單欄。
+      var catPhases = (info.phase !== false && spec.phases && spec.phases.length)
+        // 階段只填在每一段的第一列、其餘留白：Excel 的兩層類別軸會把空白視為沿用上一格，
+        // 自動把階段名稱置中寫在整段日期下方一次（每一格都填就會每格各寫一次）。
+        ? (function () { var a = []; for (var i = 0; i < n; i++) a.push(''); spec.phases.forEach(function (p) { a[p.i0] = p.txt; }); return a; })()
+        : null;
+      var ph0 = catPhases ? 1 : 0;              // 日期欄往右移幾欄
+      if (catPhases) { var pc = ws.getCell(hr, 1); pc.value = '施工階段'; styleCell(pc, { bold: true, head: true }); }
+      var hc = ws.getCell(hr, 1 + ph0); hc.value = spec.kind === 'item' ? '採樣日期／測站' : '採樣日期'; styleCell(hc, { bold: true, head: true });
       spec.series.forEach(function (s, j) {
-        var c = ws.getCell(hr, j + 2); c.value = spec.kind === 'item' ? s.name : spec.title + (spec.unit ? ' (' + spec.unit + ')' : ''); styleCell(c, { bold: true, head: true });
+        var c = ws.getCell(hr, j + 2 + ph0); c.value = spec.kind === 'item' ? s.name : spec.title + (spec.unit ? ' (' + spec.unit + ')' : ''); styleCell(c, { bold: true, head: true });
       });
       spec.cats.forEach(function (lab, i) {
-        var c = ws.getCell(hr + 1 + i, 1); c.value = lab; styleCell(c);
+        if (catPhases) { var pcv = ws.getCell(hr + 1 + i, 1); pcv.value = catPhases[i]; styleCell(pcv); }
+        var c = ws.getCell(hr + 1 + i, 1 + ph0); c.value = lab; styleCell(c);
         spec.series.forEach(function (s, j) {
-          var v = s.values[i], cc = ws.getCell(hr + 1 + i, j + 2);
+          var v = s.values[i], cc = ws.getCell(hr + 1 + i, j + 2 + ph0);
           if (v && v.raw != null && v.raw !== '') { var cv = cellVal(v.raw); cc.value = cv.v; cc.numFmt = cv.fmt; }
           styleCell(cc);
         });
       });
       var last = hr + n;
-      var catRef = qs(name) + '!$A$' + (hr + 1) + ':$A$' + last;
-      var series = spec.series.map(function (s, j) { var col = colName(j + 1); return { nameRef: qs(name) + '!$' + col + '$' + hr, valRef: qs(name) + '!$' + col + '$' + (hr + 1) + ':$' + col + '$' + last }; });
+      var catRef = qs(name) + '!$A$' + (hr + 1) + ':$' + colName(ph0) + '$' + last;
+      var series = spec.series.map(function (s, j) { var col = colName(j + 1 + ph0); return { nameRef: qs(name) + '!$' + col + '$' + hr, valRef: qs(name) + '!$' + col + '$' + (hr + 1) + ':$' + col + '$' + last }; });
       // 比對用的採樣日期（標準值依期間套用）
-      var dc = spec.series.length + 2;
+      var dc = spec.series.length + 2 + ph0;
       var dh = ws.getCell(hr, dc); dh.value = '採樣日期（西元，比對標準值用）'; styleCell(dh, { bold: true, head: true });
       var catIso = spec.cats.map(function (c, i) { var iso = ''; spec.series.forEach(function (s) { var v = s.values[i]; if (!iso && v && v.iso) iso = v.iso; }); return iso; });
       catIso.forEach(function (iso, i) {
@@ -140,7 +150,7 @@
         ['標準值起日（西元，空白＝不限）', '標準值迄日（西元，空白＝不限）', '標準值' + (spec.unit ? '（' + spec.unit + '）' : ''), '適用月份 起（1～12，空白＝全年）', '適用月份 迄（可跨年，例如 10→4）', '說明'].forEach(function (h, k) { var c = ws.getCell(sr, k + 1); c.value = h; styleCell(c, { bold: true, head: true }); });
         // 同一標準分成多段（季節性）時只列一次；月份條件寫在表裡，Excel 會自己斷開
         var slots = lines.filter(function (ln) { return ln.first !== false; }).concat([null, null]);
-        var helperCol = col0 + (spec.kind === 'item' ? 14 : 12);
+        var helperCol = col0 + (spec.kind === 'item' ? 14 : 12) + ph0;
         slots.forEach(function (ln, k) {
           var row = sr + 1 + k;
           var a = ws.getCell(row, 1), b = ws.getCell(row, 2), cv = ws.getCell(row, 3), m1c = ws.getCell(row, 4), m2c = ws.getCell(row, 5), dsc = ws.getCell(row, 6);
@@ -183,7 +193,7 @@
         endRow++;
       }
       var chartRows = spec.kind === 'item' ? 22 : 18;
-      plan.charts.push({ xml: C.barChartXml({ spec: spec, catRef: catRef, series: series, stdSeries: stdSeries, zero: info.zero, yRange: info.yRange, type: info.type }), col: col0, row: hr - 1, cols: spec.kind === 'item' ? 12 : 10, rows: chartRows });
+      plan.charts.push({ xml: C.barChartXml({ spec: spec, catRef: catRef, catPhases: catPhases, series: series, stdSeries: stdSeries, zero: info.zero, yRange: info.yRange, type: info.type }), col: col0, row: hr - 1, cols: spec.kind === 'item' ? 12 : 10, rows: chartRows });
       r = Math.max(endRow, hr + chartRows) + 2;
     });
     ws.getColumn(1).width = 22; ws.getColumn(2).width = 22; ws.getColumn(3).width = 16; ws.getColumn(4).width = 16;
@@ -230,7 +240,7 @@
         byStation[c.station].charts.push(c);
       });
     }
-    groups.forEach(function (g) { plans.push(chartSheet(wb, nm(g.name), g, { std: o.std, zero: o.zero, yRange: o.yRange, stdSites: o.stdSites, type: o.chartType })); });
+    groups.forEach(function (g) { plans.push(chartSheet(wb, nm(g.name), g, { std: o.std, zero: o.zero, yRange: o.yRange, stdSites: o.stdSites, type: o.chartType, phase: o.phase })); });
     return wb.xlsx.writeBuffer().then(function (buf) { return C.inject(JSZip, buf, plans); });
   }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>監測報告趨勢圖產生器</title>
-<link rel="stylesheet" href="css/app.css?v=1.0.20">
+<link rel="stylesheet" href="css/app.css?v=1.0.21">
 </head>
 <body>
 <div class="shell">
@@ -35,7 +35,7 @@
       <div class="nav-group">不分計畫</div>
       <button class="nav-item" data-sec="moenv"><span class="nav-no">7</span>環境部資料查詢</button>
       <button class="nav-item" data-sec="backup"><span class="nav-no">8</span>備份與還原</button>
-      <a class="nav-item nav-link" href="使用說明.html?v=1.0.20" target="_blank" rel="noopener"><span class="nav-no">?</span>使用說明</a>
+      <a class="nav-item nav-link" href="使用說明.html?v=1.0.21" target="_blank" rel="noopener"><span class="nav-no">?</span>使用說明</a>
     </nav>
     <div class="side-foot">資料只存在這台電腦的瀏覽器，不會上傳。</div>
   </aside>
@@ -236,6 +236,9 @@
               <label class="radio"><input type="radio" name="gX" value="orig" checked> 報告上的採樣日期（原樣）</label>
               <label class="radio"><input type="radio" name="gX" value="date"> 統一成 YYY.MM.DD</label>
               <label class="radio"><input type="radio" name="gX" value="month"> 只寫年月 YYY.MM</label>
+              <label class="chk"><input type="checkbox" id="gShNote" checked> 日期後面括號寫備註（平日、假日、漲潮…）</label>
+              <label class="chk"><input type="checkbox" id="gShPhase" checked> 日期下方標出施工階段區間（施工前、施工期間…只寫一次）</label>
+              <div class="small muted">施工階段（施工前／施工中／施工期間／施工後／營運前／營運中／營運期間／營運後）不寫在每個日期後面，改成日期下方一條橫線、中間只寫一次，像 Excel 的兩層類別軸；兩個都不勾就只剩日期。Excel 圖表也會跟著做成兩層類別軸。</div>
             </div>
             <div class="opt-block">
               <label class="chk"><input type="checkbox" id="gStd"> 畫標準值虛線（上限紅色、下限藍色；Excel 裡的標準值可以自行修改，線會跟著變）</label>
@@ -356,17 +359,17 @@
   </main>
 </div>
 
-<script src="vendor/jszip.min.js?v=1.0.20"></script>
-<script src="vendor/xlsx.full.min.js?v=1.0.20"></script>
-<script src="vendor/exceljs.min.js?v=1.0.20"></script>
-<script src="js/version.js?v=1.0.20"></script>
-<script src="js/docread.js?v=1.0.20"></script>
-<script src="js/extract.js?v=1.0.20"></script>
-<script src="js/core.js?v=1.0.20"></script>
-<script src="js/chart.js?v=1.0.20"></script>
-<script src="js/xlsxout.js?v=1.0.20"></script>
-<script src="js/moenv.js?v=1.0.20"></script>
-<script src="js/store.js?v=1.0.20"></script>
-<script src="js/app.js?v=1.0.20"></script>
+<script src="vendor/jszip.min.js?v=1.0.21"></script>
+<script src="vendor/xlsx.full.min.js?v=1.0.21"></script>
+<script src="vendor/exceljs.min.js?v=1.0.21"></script>
+<script src="js/version.js?v=1.0.21"></script>
+<script src="js/docread.js?v=1.0.21"></script>
+<script src="js/extract.js?v=1.0.21"></script>
+<script src="js/core.js?v=1.0.21"></script>
+<script src="js/chart.js?v=1.0.21"></script>
+<script src="js/xlsxout.js?v=1.0.21"></script>
+<script src="js/moenv.js?v=1.0.21"></script>
+<script src="js/store.js?v=1.0.21"></script>
+<script src="js/app.js?v=1.0.21"></script>
 </body>
 </html>

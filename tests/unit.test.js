@@ -578,3 +578,82 @@ test('#60 離子：電荷上標、多原子離子最後一位是電荷；NO3-N �
   assert.equal(f('NH3-N'), 'NH_{3}-N');
   ['A-1站', 'B2-3', 'CO 8小時平均值'].forEach(t => assert.equal(f(t), t));
 });
+
+/* ---------- v1.0.21（#66）施工階段：備註拆分、區間、兩層類別軸 ---------- */
+
+test('#66 備註拆成施工階段與其他；只有 8 個階段字樣會被拆出來', () => {
+  assert.deepEqual(Co.splitNote('施工前 平日'), { phase: '施工前', rest: '平日' });
+  assert.deepEqual(Co.splitNote('施工期間 假日'), { phase: '施工期間', rest: '假日' });
+  assert.deepEqual(Co.splitNote('施工期間'), { phase: '施工期間', rest: '' });
+  assert.deepEqual(Co.splitNote('假日'), { phase: '', rest: '假日' });
+  assert.deepEqual(Co.splitNote(''), { phase: '', rest: '' });
+  assert.deepEqual(Co.splitNote(null), { phase: '', rest: '' });
+  assert.deepEqual(Co.splitNote('營運期間 漲潮'), { phase: '營運期間', rest: '漲潮' });
+  assert.deepEqual(Co.splitNote('施工中、第 2 次'), { phase: '施工中', rest: '第 2 次' });
+  // 「施工期間」要先於「施工前」比對到，不可以拆成「施工」＋「期間」
+  assert.equal(Co.splitNote('施工期間').rest, '');
+  // 不是階段的字不可被拆走
+  assert.deepEqual(Co.splitNote('背景值'), { phase: '', rest: '背景值' });
+});
+
+test('#66 連續相同的階段併成一段；中斷後各自成段；完全沒有階段回傳空陣列', () => {
+  assert.deepEqual(Co.phaseSpans(['施工前', '施工期間', '施工期間']),
+    [{ txt: '施工前', i0: 0, i1: 0 }, { txt: '施工期間', i0: 1, i1: 2 }]);
+  assert.deepEqual(Co.phaseSpans(['施工期間', '', '施工期間']),
+    [{ txt: '施工期間', i0: 0, i1: 0 }, { txt: '施工期間', i0: 2, i1: 2 }]);
+  assert.deepEqual(Co.phaseSpans(['', '', '']), []);
+  assert.deepEqual(Co.phaseSpans([]), []);
+});
+
+test('#66 趨勢圖：階段不寫在日期後面、改成區間；其他備註照樣寫在括號裡', () => {
+  const recs = [
+    { cat: '噪音振動', st: 'A站', iso: '2024-10-25', dl: '113.10.25', note: '施工前 平日', item: 'L日', raw: '61.4', unit: 'dB(A)' },
+    { cat: '噪音振動', st: 'A站', iso: '2024-10-26', dl: '113.10.26', note: '施工前 假日', item: 'L日', raw: '62.0', unit: 'dB(A)' },
+    { cat: '噪音振動', st: 'A站', iso: '2025-09-29', dl: '114.09.29', note: '施工期間 假日', item: 'L日', raw: '60.3', unit: 'dB(A)' },
+    { cat: '噪音振動', st: 'A站', iso: '2025-09-30', dl: '114.09.30', note: '施工期間 平日', item: 'L日', raw: '61.3', unit: 'dB(A)' }
+  ];
+  const o = { cat: '噪音振動', period: {}, stations: ['A站'], items: ['L日'], mode: 'station', xmode: 'date' };
+  const c = Co.buildCharts(recs, [], Object.assign({ noteInLabel: 'auto' }, o))[0];
+  assert.deepEqual(c.cats, ['113.10.25(平日)', '113.10.26(假日)', '114.09.29(假日)', '114.09.30(平日)']);
+  assert.deepEqual(c.phases, [{ txt: '施工前', i0: 0, i1: 1 }, { txt: '施工期間', i0: 2, i1: 3 }]);
+  // 關掉備註：日期後面什麼都不加，區間照舊
+  const c2 = Co.buildCharts(recs, [], Object.assign({ noteInLabel: 'no' }, o))[0];
+  assert.deepEqual(c2.cats, ['113.10.25', '113.10.26', '114.09.29', '114.09.30']);
+  assert.deepEqual(c2.phases, c.phases);
+});
+
+test('#66 只有施工階段、沒有其他備註時，日期後面不會多出空括號', () => {
+  const recs = [
+    { cat: '空氣品質', st: 'A站', iso: '2024-10-24', dl: '113.10.24', note: '施工前', item: 'TSP', raw: '42' },
+    { cat: '空氣品質', st: 'A站', iso: '2024-12-16', dl: '113.12.16', note: '施工期間', item: 'TSP', raw: '27' }
+  ];
+  const c = Co.buildCharts(recs, [], { cat: '空氣品質', period: {}, stations: ['A站'], items: ['TSP'], mode: 'station', xmode: 'date', noteInLabel: 'auto' })[0];
+  assert.deepEqual(c.cats, ['113.10.24', '113.12.16']);
+  assert.deepEqual(c.phases, [{ txt: '施工前', i0: 0, i1: 0 }, { txt: '施工期間', i0: 1, i1: 1 }]);
+});
+
+test('#66 各站並列（每測項一張）：同一格各站階段不同時不標那一段', () => {
+  const recs = [
+    { cat: '空氣品質', st: 'A站', iso: '2024-10-24', dl: '113.10.24', note: '施工前', item: 'TSP', raw: '42' },
+    { cat: '空氣品質', st: 'B站', iso: '2024-10-24', dl: '113.10.24', note: '施工期間', item: 'TSP', raw: '40' },
+    { cat: '空氣品質', st: 'A站', iso: '2024-12-16', dl: '113.12.16', note: '施工期間', item: 'TSP', raw: '27' },
+    { cat: '空氣品質', st: 'B站', iso: '2024-12-16', dl: '113.12.16', note: '施工期間', item: 'TSP', raw: '28' }
+  ];
+  const c = Co.buildCharts(recs, [], { cat: '空氣品質', period: {}, stations: ['A站', 'B站'], items: ['TSP'], mode: 'item', xmode: 'date', noteInLabel: 'auto' })[0];
+  assert.deepEqual(c.cats, ['113.10.24', '113.12.16']);
+  assert.deepEqual(c.phases, [{ txt: '施工期間', i0: 1, i1: 1 }], '第一格兩站階段不同，不標');
+});
+
+test('#66 Excel：有階段用兩層類別軸、沒有階段維持單層', () => {
+  const spec = { kind: 'station', title: 'TSP', unit: '', cats: ['113.10.24', '113.12.16', '114.02.15'], series: [{ name: 'A站', values: [{ raw: '42', num: 42 }, { raw: '27', num: 27 }, { raw: '29', num: 29 }] }], stdLines: [] };
+  const ref = { nameRef: "'s'!$C$1", valRef: "'s'!$C$2:$C$4" };
+  const two = CH.barChartXml({ spec: spec, catRef: "'s'!$A$2:$B$4", catPhases: ['施工前', '施工期間', ''], series: [ref], stdSeries: [] });
+  assert.ok(/<c:multiLvlStrRef>/.test(two), '應使用兩層類別軸');
+  assert.equal((two.match(/<c:lvl>/g) || []).length, 2 * 1, '內層日期＋外層階段共兩層');
+  assert.ok(two.indexOf('113.10.24') < two.indexOf('施工前'), '內層（日期）要排在外層（階段）前面');
+  assert.ok(/noMultiLvlLbl val="0"/.test(two), '類別軸要允許多層標籤');
+  const one = CH.barChartXml({ spec: spec, catRef: "'s'!$A$2:$A$4", catPhases: null, series: [ref], stdSeries: [] });
+  assert.ok(!/<c:multiLvlStrRef>/.test(one) && /<c:strRef>/.test(one), '沒有階段時維持單層');
+  const none = CH.barChartXml({ spec: spec, catRef: "'s'!$A$2:$A$4", catPhases: ['', '', ''], series: [ref], stdSeries: [] });
+  assert.ok(!/<c:multiLvlStrRef>/.test(none), '階段全為空白時也維持單層');
+});

@@ -293,7 +293,10 @@
       ctx.font = font(fs.axis);
       L.xtLines = o.xTitle ? wrapText(ctx, String(o.xTitle), W - 20) : [];
       L.xtH = L.xtLines.length ? L.xtLines.length * (fs.axis + 4) + 6 : 0;
-      L.bottom = 10 + L.labH + 8 + L.xtH + L.legH + 6;
+      // v1.0.21（#66）施工階段區間：X 軸標籤下方一條橫線＋中間寫一次階段名稱，放在 X 軸標題上方
+      L.phases = (hide.phase || !spec.phases) ? [] : spec.phases.slice();
+      L.phH = L.phases.length ? fs.tick * 1.3 + 12 : 0;
+      L.bottom = 10 + L.labH + 8 + L.phH + L.xtH + L.legH + 6;
       L.plotH = Math.max(220, H0 - L.top - L.bottom);
       ctx.font = font(fs.axis);
       L.yLines = hide.yTitle ? [] : wrapText(ctx, yTitleOf(spec), L.plotH - 10);
@@ -307,6 +310,27 @@
         var maxLab2 = Math.max.apply(null, spec.cats.map(function (c) { return ctx.measureText(c).width; }).concat([0]));
         L.bottom += (maxLab2 + 8) - L.labH; L.labH = maxLab2 + 8;
       }
+      // v1.0.21（#66）階段文字要塞進自己的區間內，不可壓到隔壁：先整體縮小（最小 8px），
+      // 還是放不下的那一段改直寫（直寫只佔一個字的寬度，再窄的區間也不會超出）。
+      if (L.phases.length) {
+        var padPh = 10;
+        L.phfs = fs.tick;
+        for (; L.phfs > 8; L.phfs -= 1) {
+          ctx.font = font(L.phfs, true);
+          if (L.phases.every(function (p) { return ctx.measureText(p.txt).width <= L.slot * (p.i1 - p.i0 + 1) - padPh; })) break;
+        }
+        ctx.font = font(L.phfs, true);
+        var vertW = 0;
+        L.phases.forEach(function (p) {
+          p.vert = ctx.measureText(p.txt).width > L.slot * (p.i1 - p.i0 + 1) - padPh;
+          if (p.vert) vertW = Math.max(vertW, ctx.measureText(p.txt).width);
+        });
+        var phH2 = (vertW ? vertW + L.phfs + 6 : L.phfs * 1.3) + 12;
+        L.bottom += phH2 - L.phH; L.phH = phH2;
+        L.plotH = Math.max(220, H0 - L.top - L.bottom);
+      }
+      // 拼圖時同一張大圖每格都留一樣的區間高度，X 軸才會對齊（o.minPhH＝其他格用到最高的）
+      if (o.minPhH > L.phH) { L.bottom += o.minPhH - L.phH; L.phH = o.minPhH; L.plotH = Math.max(220, H0 - L.top - L.bottom); }
       L.H = L.top + L.plotH + L.bottom;
       L.y = function (v) { return L.top + L.plotH - (v - sc.min) / (sc.max - sc.min) * L.plotH; };
       // 長條位置
@@ -556,9 +580,29 @@
         ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(c, 0, 0); ctx.restore();
       }
     });
+    // v1.0.21（#66）施工階段區間：每一段畫一條兩端帶短豎線的橫線，中間只寫一次階段名稱
+    if (L.phases.length) {
+      var phY = L.top + L.plotH + 8 + L.labH + 7;
+      ctx.save();
+      ctx.strokeStyle = '#8a93a6'; ctx.lineWidth = 1; ctx.fillStyle = '#3b4456';
+      ctx.font = font(L.phfs, true);
+      L.phases.forEach(function (p) {
+        var x0 = L.left + L.slot * p.i0 + 3, x1 = L.left + L.slot * (p.i1 + 1) - 3, xm = (x0 + x1) / 2;
+        ctx.beginPath();
+        ctx.moveTo(x0 + 0.5, phY - 3.5); ctx.lineTo(x0 + 0.5, phY + 3.5);       // 左端點
+        ctx.moveTo(x0, phY + 0.5); ctx.lineTo(x1, phY + 0.5);                   // 橫線
+        ctx.moveTo(x1 - 0.5, phY - 3.5); ctx.lineTo(x1 - 0.5, phY + 3.5);       // 右端點
+        ctx.stroke();
+        if (p.vert) {
+          ctx.save(); ctx.translate(xm, phY + 6); ctx.rotate(-Math.PI / 2);
+          ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(p.txt, 0, 0); ctx.restore();
+        } else { ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(p.txt, xm, phY + 5); }
+      });
+      ctx.restore();
+    }
     if (L.xtLines.length) {
       ctx.save(); ctx.font = font(fs.axis); ctx.fillStyle = '#1b2233'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      var xtx = Math.min(W - 10, Math.max(10, L.left + L.plotW / 2)), xty = L.top + L.plotH + 8 + L.labH + 6;
+      var xtx = Math.min(W - 10, Math.max(10, L.left + L.plotW / 2)), xty = L.top + L.plotH + 8 + L.labH + L.phH + 6;
       L.xtLines.forEach(function (t, i) { var tw = ctx.measureText(t).width, cx = Math.min(W - 10 - tw / 2, Math.max(10 + tw / 2, xtx)); richText(ctx, t, cx, xty + i * (fs.axis + 4), fs.axis, false); });
       ctx.restore();
     }
@@ -566,7 +610,7 @@
     if (L.legRows) {
       ctx.font = font(fs.legend); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       var totalW = Math.min(ns, L.perRow) * L.cellW;
-      var lx0 = (W - totalW) / 2, ly0 = L.top + L.plotH + 10 + L.labH + 10 + L.xtH, sq = fs.legend;
+      var lx0 = (W - totalW) / 2, ly0 = L.top + L.plotH + 10 + L.labH + L.phH + 10 + L.xtH, sq = fs.legend;
       spec.series.forEach(function (s, si) {
         var row = Math.floor(si / L.perRow), col = si % L.perRow, rowY = 0;
         for (var r2 = 0; r2 < row; r2++) rowY += L.legRowH[r2];
@@ -595,6 +639,12 @@
   function strRef(ref, vals) {
     return '<c:strRef><c:f>' + esc(ref) + '</c:f><c:strCache><c:ptCount val="' + vals.length + '"/>' + vals.map(function (v, i) { return '<c:pt idx="' + i + '"><c:v>' + esc(v) + '</c:v></c:pt>'; }).join('') + '</c:strCache></c:strRef>';
   }
+  /* v1.0.21（#66）Excel 原生兩層類別軸：工作表 A 欄施工階段、B 欄採樣日期，
+   * Excel 會把連續相同的階段自動合併、置中寫在日期下方一次（<c:lvl> 由內層（靠軸）往外層排）。 */
+  function multiLvlRef(ref, inner, outer) {
+    function lvl(vals) { return '<c:lvl>' + vals.map(function (v, i) { return v ? '<c:pt idx="' + i + '"><c:v>' + esc(v) + '</c:v></c:pt>' : ''; }).join('') + '</c:lvl>'; }
+    return '<c:multiLvlStrRef><c:f>' + esc(ref) + '</c:f><c:multiLvlStrCache><c:ptCount val="' + inner.length + '"/>' + lvl(inner) + lvl(outer) + '</c:multiLvlStrCache></c:multiLvlStrRef>';
+  }
   function numRef(ref, vals) {
     return '<c:numRef><c:f>' + esc(ref) + '</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="' + vals.length + '"/>' + vals.map(function (v, i) { return v == null ? '' : '<c:pt idx="' + i + '"><c:v>' + v + '</c:v></c:pt>'; }).join('') + '</c:numCache></c:numRef>';
   }
@@ -602,6 +652,9 @@
   function barChartXml(x) {
     var spec = x.spec, multi = spec.series.length > 1 || spec.kind === 'item';
     var n = spec.cats.length;
+    // v1.0.21（#66）有施工階段區間時改用兩層類別軸（x.catPhases＝每一格的階段字樣）
+    var catXml = x.catPhases && x.catPhases.some(function (v) { return v; })
+      ? multiLvlRef(x.catRef, spec.cats, x.catPhases) : strRef(x.catRef, spec.cats);
     var isLine = x.type === 'line';
     var ser = spec.series.map(function (s, i) {
       var color = (multi ? colorOf(s, i) : SINGLE).slice(1);
@@ -611,11 +664,11 @@
         return '<c:ser><c:idx val="' + i + '"/><c:order val="' + i + '"/><c:tx>' + strRef(x.series[i].nameRef, [s.name]) + '</c:tx>' +
           '<c:spPr><a:ln w="25400" cap="rnd"><a:solidFill><a:srgbClr val="' + color + '"/></a:solidFill><a:prstDash val="' + stl.xlDash + '"/><a:round/></a:ln></c:spPr>' +
           '<c:marker><c:symbol val="' + XL_MARK[stl.marker] + '"/><c:size val="7"/><c:spPr><a:solidFill><a:srgbClr val="' + color + '"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="' + (stl.marker === 'x' || stl.marker === 'plus' ? color : 'FFFFFF') + '"/></a:solidFill></a:ln></c:spPr></c:marker>' +
-          '<c:cat>' + strRef(x.catRef, spec.cats) + '</c:cat><c:val>' + numRef(x.series[i].valRef, s.values.map(function (v) { return v && v.num != null ? v.num : null; })) + '</c:val><c:smooth val="0"/></c:ser>';
+          '<c:cat>' + catXml + '</c:cat><c:val>' + numRef(x.series[i].valRef, s.values.map(function (v) { return v && v.num != null ? v.num : null; })) + '</c:val><c:smooth val="0"/></c:ser>';
       }
       return '<c:ser><c:idx val="' + i + '"/><c:order val="' + i + '"/><c:tx>' + strRef(x.series[i].nameRef, [s.name]) + '</c:tx>' +
         '<c:spPr><a:solidFill><a:srgbClr val="' + color + '"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>' +
-        '<c:cat>' + strRef(x.catRef, spec.cats) + '</c:cat><c:val>' + numRef(x.series[i].valRef, s.values.map(function (v) { return v && v.num != null ? v.num : null; })) + '</c:val></c:ser>';
+        '<c:cat>' + catXml + '</c:cat><c:val>' + numRef(x.series[i].valRef, s.values.map(function (v) { return v && v.num != null ? v.num : null; })) + '</c:val></c:ser>';
     }).join('');
     var k0 = spec.series.length;
     var lines = (x.stdSeries || []).map(function (s, j) {
@@ -623,7 +676,7 @@
       return '<c:ser><c:idx val="' + (k0 + j) + '"/><c:order val="' + (k0 + j) + '"/><c:tx>' + strRef(s.nameRef, [s.name]) + '</c:tx>' +
         '<c:spPr><a:ln w="22225" cap="rnd"><a:solidFill><a:srgbClr val="' + col + '"/></a:solidFill><a:prstDash val="dash"/></a:ln></c:spPr>' +
         '<c:marker><c:symbol val="dash"/><c:size val="7"/><c:spPr><a:solidFill><a:srgbClr val="' + col + '"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="' + col + '"/></a:solidFill></a:ln></c:spPr></c:marker>' +
-        '<c:cat>' + strRef(x.catRef, spec.cats) + '</c:cat><c:val>' + numRef(s.valRef, s.vals) + '</c:val><c:smooth val="0"/></c:ser>';
+        '<c:cat>' + catXml + '</c:cat><c:val>' + numRef(s.valRef, s.vals) + '</c:val><c:smooth val="0"/></c:ser>';
     }).join('');
     var axFont = txPr(1000, 0);
     // v1.0.13：使用者自訂的 Y 軸上下限一起套用（Excel 裡仍可自行修改）；順序須為 orientation → max → min
@@ -715,12 +768,13 @@
     var cells = specs.slice(0, cols * rows).map(function (sp) {
       var cv = mk();
       var r = draw(cv, sp, dopt(chh));
-      return { cv: cv, h: r.height, sp: sp, rot: r.layout.rot };
+      return { cv: cv, h: r.height, sp: sp, rot: r.layout.rot, phH: r.layout.phH || 0 };
     });
-    // X 軸寫法統一成最斜的那格（同一張大圖有斜寫又有直寫不好看）
+    // X 軸寫法統一成最斜的那格（同一張大圖有斜寫又有直寫不好看）；施工階段區間的高度也統一，X 軸才對齊
     var maxRot = Math.max.apply(null, cells.map(function (c) { return c.rot; }).concat([0]));
-    var dopt0 = dopt; dopt = function (h) { return Object.assign(dopt0(h), { minRot: maxRot }); };
-    cells.forEach(function (c) { if (c.rot < maxRot) { var r = draw(c.cv, c.sp, dopt(chh)); c.h = r.height; c.rot = r.layout.rot; } });
+    var maxPhH = Math.max.apply(null, cells.map(function (c) { return c.phH; }).concat([0]));
+    var dopt0 = dopt; dopt = function (h) { return Object.assign(dopt0(h), { minRot: maxRot, minPhH: maxPhH }); };
+    cells.forEach(function (c) { if (c.rot < maxRot || c.phH < maxPhH) { var r = draw(c.cv, c.sp, dopt(chh)); c.h = r.height; c.rot = r.layout.rot; c.phH = r.layout.phH || 0; } });
     // 每格高度不一（X 軸標籤斜寫、圖例多列）時，全部用最高的那格重畫，格子大小一致、標題對齊
     var boxH = Math.max.apply(null, cells.map(function (c) { return c.h; }).concat([chh]));
     cells.forEach(function (c) { if (c.h < boxH) c.h = draw(c.cv, c.sp, dopt(boxH)).height; });

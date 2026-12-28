@@ -169,6 +169,28 @@
     return r.dl || rocDate(r.iso);
   }
 
+  /* v1.0.21（#66）備註拆成「施工階段」與「其他」：
+   * 「施工前 平日」→ { phase: '施工前', rest: '平日' }；「假日」→ { phase: '', rest: '假日' }。
+   * 階段字樣與 app.js phaseKey、extract.js RE_NOTE 用同一組，長的排前面（施工期間要先於施工前比對到）。 */
+  var RE_PHASE_G = /(施工期間|施工前|施工中|施工後|營運期間|營運前|營運中|營運後)/g;
+  function splitNote(note) {
+    var s = String(note == null ? '' : note), ph = [], rest;
+    rest = s.replace(RE_PHASE_G, function (m) { if (ph.indexOf(m) < 0) ph.push(m); return ' '; });
+    rest = rest.replace(/[\s、,，]+/g, ' ').trim();
+    return { phase: ph.join('／'), rest: rest };
+  }
+  /* 把每個分類（X 軸一格）的施工階段整理成連續區間：[{txt,i0,i1}]。
+   * 相鄰且階段相同才併成同一段；沒有階段的格子不併入，自成空白。全部沒有階段時回傳 []。 */
+  function phaseSpans(phases) {
+    var out = [], cur = null;
+    (phases || []).forEach(function (p, i) {
+      if (p && cur && cur.txt === p) { cur.i1 = i; return; }
+      cur = p ? { txt: p, i0: i, i1: i } : null;
+      if (cur) out.push(cur);
+    });
+    return out;
+  }
+
   /* ---------- 趨勢圖規格 ---------- */
   function buildCharts(recs, stds, o) {
     // o: {cat, period, stations[], items[], mode:'station'|'item', xmode, noteInLabel:'auto'|'yes'|'no'}
@@ -178,10 +200,12 @@
     var units = {};
     list.forEach(function (r) { if (r.unit && !units[r.item]) units[r.item] = r.unit; });
     var charts = [];
+    // v1.0.21（#66）備註拆成「施工階段」與「其他備註」兩部分，各自獨立決定要不要顯示：
+    // 其他備註（平日／假日／漲潮…）接在日期後面括號裡；施工階段改畫成 X 軸下方的區間（只寫一次）。
     function mkLabel(r, notesVary) {
-      var l = labelOf(r, o.xmode);
+      var l = labelOf(r, o.xmode), rest = splitNote(r.note).rest;
       var withNote = o.noteInLabel === 'yes' || (o.noteInLabel !== 'no' && notesVary);
-      return withNote && r.note ? l + '(' + r.note + ')' : l;
+      return withNote && rest ? l + '(' + rest + ')' : l;
     }
     function stdLinesOf(st, item) {
       var out = [];
@@ -215,15 +239,17 @@
       o.items.forEach(function (item) {
         var rs = list.filter(function (r) { return r.item === item; });
         if (!rs.length) return;
-        var notesVary = uniq(rs.map(function (r) { return r.note || ''; })).length > 1;
+        var notesVary = uniq(rs.map(function (r) { return splitNote(r.note).rest; })).length > 1;
         // 分類：依標籤排序（同一站同一標籤多筆時加序號 -1、-2）
-        var tot = {}, seq = {}, catsIso = {};
+        var tot = {}, seq = {}, catsIso = {}, catsPh = {};
         rs.forEach(function (r) { var kk = r.st + '|' + mkLabel(r, notesVary); tot[kk] = (tot[kk] || 0) + 1; });
         var pts = rs.map(function (r) {
           var base = mkLabel(r, notesVary), kk = r.st + '|' + base;
           seq[kk] = (seq[kk] || 0) + 1;
           var lab = tot[kk] > 1 ? base + '-' + seq[kk] : base;
           if (!catsIso[lab] || r.iso < catsIso[lab]) catsIso[lab] = r.iso;
+          var ph = splitNote(r.note).phase;                       // 同一格各站階段不同時不標（catsPh 設為空）
+          if (!(lab in catsPh)) catsPh[lab] = ph; else if (catsPh[lab] !== ph) catsPh[lab] = '';
           return { r: r, lab: lab };
         });
         var cats = Object.keys(catsIso).sort(function (a, b) { return catsIso[a] < catsIso[b] ? -1 : catsIso[a] > catsIso[b] ? 1 : a < b ? -1 : 1; });
@@ -245,26 +271,27 @@
         lines.forEach(function (ln) { if (ln.sts.length < series.length && series.length > 1) ln.suffix = '（' + ln.sts.join('、') + '）'; });
         var catIsos = cats.map(function (c) { return catsIso[c]; });
         lines = spans(lines, catIsos);
-        charts.push({ kind: 'item', title: item, item: item, unit: units[item] || '', cats: cats, series: series, stdLines: lines, cat: cat });
+        charts.push({ kind: 'item', title: item, item: item, unit: units[item] || '', cats: cats, series: series, stdLines: lines, cat: cat, phases: phaseSpans(cats.map(function (c) { return catsPh[c] || ''; })) });
       });
     } else {
       o.stations.forEach(function (st) {
         o.items.forEach(function (item) {
           var rs = list.filter(function (r) { return r.st === st && r.item === item; });
           if (!rs.length) return;
-          var notesVary = uniq(rs.map(function (r) { return r.note || ''; })).length > 1;
-          var cats = [], vals = [], cnt = {};
+          var notesVary = uniq(rs.map(function (r) { return splitNote(r.note).rest; })).length > 1;
+          var cats = [], vals = [], cnt = {}, phs = [];
           rs.forEach(function (r) {
             var lab = mkLabel(r, notesVary);
             cnt[lab] = (cnt[lab] || 0) + 1;
             if (cnt[lab] > 1) lab += '-' + cnt[lab];
             cats.push(lab);
+            phs.push(splitNote(r.note).phase);
             var pv = valOf(r.raw);
             vals.push({ raw: r.raw, num: pv.num, kind: pv.kind, cls: pv.cls, iso: r.iso });
           });
           var isos = vals.map(function (v) { return v.iso; });
           var sl = spans(stdLinesOf(st, item), isos);
-          charts.push({ kind: 'station', title: item, station: st, item: item, unit: units[item] || '', cats: cats, series: [{ name: st, values: vals }], stdLines: sl, cat: cat });
+          charts.push({ kind: 'station', title: item, station: st, item: item, unit: units[item] || '', cats: cats, series: [{ name: st, values: vals }], stdLines: sl, cat: cat, phases: phaseSpans(phs) });
         });
       });
     }
@@ -461,5 +488,5 @@
     return out;
   }
 
-  return { rocDate: rocDate, rocMonth: rocMonth, rocY: rocY, quarterOf: quarterOf, inPeriod: inPeriod, stdFor: stdFor, stdsFor: stdsFor, deriveStds: deriveStds, stdOverlaps: stdOverlaps, dayBefore: dayBefore, periodNote: periodNote, monthNote: monthNote, inRange: inRange, stdJudge: stdJudge, stdLabel: stdLabel, catalog: catalog, buildCharts: buildCharts, reportTables: reportTables, anomalies: anomalies, isTextItem: isTextItem, labelOf: labelOf, nameKey: nameKey };
+  return { rocDate: rocDate, rocMonth: rocMonth, rocY: rocY, quarterOf: quarterOf, inPeriod: inPeriod, stdFor: stdFor, stdsFor: stdsFor, deriveStds: deriveStds, stdOverlaps: stdOverlaps, dayBefore: dayBefore, periodNote: periodNote, monthNote: monthNote, inRange: inRange, stdJudge: stdJudge, stdLabel: stdLabel, catalog: catalog, buildCharts: buildCharts, reportTables: reportTables, anomalies: anomalies, isTextItem: isTextItem, labelOf: labelOf, nameKey: nameKey, splitNote: splitNote, phaseSpans: phaseSpans };
 });
