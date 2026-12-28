@@ -588,7 +588,10 @@
     if (L.phases.length) {
       var phTop = L.top + L.plotH + 8 + L.labH + 2;    // 水平線（日期區底部）
       var phBot = phTop + L.phH - 6;                   // 階段列底部
-      var tickTop = L.top + L.plotH + 1;               // 垂直線從 X 軸正下方開始
+      // v1.0.22（#70）垂直線要不要往上穿過日期標籤區，看日期怎麼寫：
+      //   橫寫（0°）、直寫（90°）：每個標籤都待在自己那一格裡，往上穿過去不會壓到字（和 Excel 一樣）
+      //   斜寫（45°）：標籤是斜跨到隔壁格的，往上穿會從字中間劃過去，所以只框住階段那一列
+      var tickTop = L.rot === 45 ? phTop : L.top + L.plotH + 1;
       ctx.save();
       ctx.strokeStyle = '#8a93a6'; ctx.lineWidth = 1; ctx.fillStyle = '#3b4456';
       ctx.font = font(L.phfs, true);

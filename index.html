@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>監測報告趨勢圖產生器</title>
-<link rel="stylesheet" href="css/app.css?v=1.0.21">
+<link rel="stylesheet" href="css/app.css?v=1.0.22">
 </head>
 <body>
 <div class="shell">
@@ -35,7 +35,7 @@
       <div class="nav-group">不分計畫</div>
       <button class="nav-item" data-sec="moenv"><span class="nav-no">7</span>環境部資料查詢</button>
       <button class="nav-item" data-sec="backup"><span class="nav-no">8</span>備份與還原</button>
-      <a class="nav-item nav-link" href="使用說明.html?v=1.0.21" target="_blank" rel="noopener"><span class="nav-no">?</span>使用說明</a>
+      <a class="nav-item nav-link" href="使用說明.html?v=1.0.22" target="_blank" rel="noopener"><span class="nav-no">?</span>使用說明</a>
     </nav>
     <div class="side-foot">資料只存在這台電腦的瀏覽器，不會上傳。</div>
   </aside>
@@ -265,7 +265,12 @@
           </div>
           <div>
             <div class="pick-note">① 先勾選要畫的<b>測站</b>與<b>測項</b>，只會畫勾選的組合。<span id="gPlan" class="plan"></span></div>
-            <div class="opt-block"><div class="opt-title">測站 <a href="#" class="mini" data-all="gSts">全選</a> <a href="#" class="mini" data-none="gSts">全不選</a> <a href="#" class="mini" id="gAliasBtn">圖上顯示名稱…</a></div><div class="checks" id="gSts"></div>
+            <div class="opt-block"><div class="opt-title">測站 <a href="#" class="mini" data-all="gSts">全選</a> <a href="#" class="mini" data-none="gSts">全不選</a> <a href="#" class="mini" id="gStOrdBtn">調整順序…</a> <a href="#" class="mini" id="gAliasBtn">圖上顯示名稱…</a></div><div class="checks" id="gSts"></div>
+              <div class="ord-box" id="gStOrd" hidden>
+                <div class="ord-head"><b>測站順序</b><span class="small muted">「各測站並列」的長條左右順序、圖例順序與配色，以及每站一張時的出圖先後、Excel 欄位都照這個順序；每個監測類別各記一份</span></div>
+                <ol class="ord-list" id="gStOrdList"></ol>
+                <div class="ord-act"><button type="button" class="btn small" id="gStOrdReset">恢復預設順序</button><button type="button" class="btn small primary" id="gStOrdDone">完成</button></div>
+              </div>
               <div class="ord-box" id="gAlias" hidden>
                 <div class="ord-head"><b>測站在圖上顯示的名稱</b><span class="small muted">只改圖上（標題、圖例、標準值文字、Excel 圖表）的名稱；資料、報告表格不變。留空＝用原本名稱；每個監測類別各記一份</span></div>
                 <div class="alias-list" id="gAliasList"></div>
@@ -359,17 +364,17 @@
   </main>
 </div>
 
-<script src="vendor/jszip.min.js?v=1.0.21"></script>
-<script src="vendor/xlsx.full.min.js?v=1.0.21"></script>
-<script src="vendor/exceljs.min.js?v=1.0.21"></script>
-<script src="js/version.js?v=1.0.21"></script>
-<script src="js/docread.js?v=1.0.21"></script>
-<script src="js/extract.js?v=1.0.21"></script>
-<script src="js/core.js?v=1.0.21"></script>
-<script src="js/chart.js?v=1.0.21"></script>
-<script src="js/xlsxout.js?v=1.0.21"></script>
-<script src="js/moenv.js?v=1.0.21"></script>
-<script src="js/store.js?v=1.0.21"></script>
-<script src="js/app.js?v=1.0.21"></script>
+<script src="vendor/jszip.min.js?v=1.0.22"></script>
+<script src="vendor/xlsx.full.min.js?v=1.0.22"></script>
+<script src="vendor/exceljs.min.js?v=1.0.22"></script>
+<script src="js/version.js?v=1.0.22"></script>
+<script src="js/docread.js?v=1.0.22"></script>
+<script src="js/extract.js?v=1.0.22"></script>
+<script src="js/core.js?v=1.0.22"></script>
+<script src="js/chart.js?v=1.0.22"></script>
+<script src="js/xlsxout.js?v=1.0.22"></script>
+<script src="js/moenv.js?v=1.0.22"></script>
+<script src="js/store.js?v=1.0.22"></script>
+<script src="js/app.js?v=1.0.22"></script>
 </body>
 </html>

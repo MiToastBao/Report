@@ -657,3 +657,19 @@ test('#66 Excel：有階段用兩層類別軸、沒有階段維持單層', () =>
   const none = CH.barChartXml({ spec: spec, catRef: "'s'!$A$2:$A$4", catPhases: ['', '', ''], series: [ref], stdSeries: [] });
   assert.ok(!/<c:multiLvlStrRef>/.test(none), '階段全為空白時也維持單層');
 });
+
+test('#69 測站順序：各測站並列時，系列與配色順序照 o.stations', () => {
+  const recs = [];
+  ['A站', 'B站', 'C站'].forEach(st => ['2024-10-24', '2024-12-16'].forEach((iso, i) =>
+    recs.push({ cat: '空氣品質', st, iso, dl: iso, note: '', item: 'TSP', raw: String(30 + i) })));
+  const o = { cat: '空氣品質', period: {}, items: ['TSP'], mode: 'item', xmode: 'date', noteInLabel: 'auto' };
+  const a = Co.buildCharts(recs, [], Object.assign({ stations: ['A站', 'B站', 'C站'] }, o))[0];
+  const b = Co.buildCharts(recs, [], Object.assign({ stations: ['C站', 'B站', 'A站'] }, o))[0];
+  assert.deepEqual(a.series.map(s => s.name), ['A站', 'B站', 'C站']);
+  assert.deepEqual(b.series.map(s => s.name), ['C站', 'B站', 'A站']);
+  assert.deepEqual(a.series.map(s => s.ci), [0, 1, 2]);
+  assert.deepEqual(b.series.map(s => s.ci), [0, 1, 2], '配色跟著順序走：排第一的拿第一個顏色');
+  // 每站每測項各一張時，出圖先後也照順序
+  const sa = Co.buildCharts(recs, [], Object.assign({}, o, { stations: ['C站', 'A站', 'B站'], mode: 'station' }));
+  assert.deepEqual(sa.map(c => c.station), ['C站', 'A站', 'B站']);
+});

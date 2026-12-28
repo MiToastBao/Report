@@ -1225,11 +1225,13 @@
     $('gQuick').innerHTML = opt('', '（選季別或年度）', true) + opt('all', '全部期間') + Object.keys(yy).sort().reverse().map(function (y) { return opt('y' + y, y + ' 年度'); }).join('') + Object.keys(qs).sort().reverse().map(function (q) { return opt('q' + q, q); }).join('');
     var cg = Co.catalog(st.recs, cat, periodSel());
     cg.items = orderedItems(cat, cg.items);
+    cg.stations = orderedStations(cat, cg.stations);
     var prevSts = f.cat === cat && f.sts ? f.sts : null, prevItems = f.cat === cat && f.items ? f.items : null;
     $('gSts').innerHTML = cg.stations.length ? cg.stations.map(function (s) { return '<label class="chk"><input type="checkbox" value="' + esc(s) + '"' + (!prevSts || prevSts.indexOf(s) >= 0 ? ' checked' : '') + '> ' + esc(s) + '</label>'; }).join('') : '<span class="muted">此期間沒有資料</span>';
     $('gItems').innerHTML = cg.items.length ? cg.items.map(function (s) { var t = cg.textItems[s]; return '<label class="chk"' + (t ? ' title="文字資料（例如風向）不畫圖，只列在報告表格"' : '') + '><input type="checkbox" value="' + esc(s) + '"' + ((!prevItems ? !t : prevItems.indexOf(s) >= 0) ? ' checked' : '') + '> ' + esc(s) + (t ? '（文字）' : '') + '</label>'; }).join('') : '<span class="muted">此期間沒有資料</span>';
     updatePlan();
     if (!$('gOrd').hidden) renderOrd();
+    if (!$('gStOrd').hidden) renderStOrd();
     if (!$('gAlias').hidden) renderAlias();
   }
   /* v1.0.16（#42）測項順序：st.meta.itemOrder[類別] = [測項…]；沒排過的測項照預設順序接在後面 */
@@ -1239,6 +1241,15 @@
     var pos = {}; ord.forEach(function (it, i) { pos[it] = i; });
     var inOrd = items.filter(function (it) { return it in pos; }).sort(function (a, b) { return pos[a] - pos[b]; });
     return inOrd.concat(items.filter(function (it) { return !(it in pos); }));
+  }
+  /* v1.0.22（#69）測站順序：st.meta.stOrder[類別] = [測站…]；沒排過的測站照預設順序接在後面。
+   * 影響「各測站並列」圖的長條左右順序、圖例順序與配色，以及每站一張時的出圖先後、Excel 欄位順序。 */
+  function orderedStations(cat, sts) {
+    var ord = ((st.meta && st.meta.stOrder) || {})[cat];
+    if (!ord || !ord.length) return sts.slice();
+    var pos = {}; ord.forEach(function (x, i) { pos[x] = i; });
+    var inOrd = sts.filter(function (x) { return x in pos; }).sort(function (a, b) { return pos[a] - pos[b]; });
+    return inOrd.concat(sts.filter(function (x) { return !(x in pos); }));
   }
   /* v1.0.16（#57）測站在圖上顯示的名稱：st.meta.stAlias[類別][原名稱] = 顯示名稱（只影響圖） */
   function aliasOf(cat) { return ((st.meta && st.meta.stAlias) || {})[cat] || {}; }
@@ -1297,21 +1308,51 @@
     saveForm(); renderChartForm();
     if (lastCharts && lastChartOpts && lastChartOpts.cat === cat) $('gGo').click();
   }
-  $('gOrdBtn').addEventListener('click', function (e) { e.preventDefault(); var b = $('gOrd'); b.hidden = !b.hidden; if (!b.hidden) renderOrd(); });
+  /* v1.0.22（#69）測站順序：和測項順序同一套作法 */
+  function curStList() { return Array.prototype.map.call($('gSts').querySelectorAll('input[type=checkbox]'), function (c) { return c.value; }); }
+  function renderStOrd() {
+    var list = curStList(), on = {}; checkedVals('gSts').forEach(function (v) { on[v] = 1; });
+    var al = aliasOf($('gCat').value);
+    $('gStOrdList').innerHTML = list.map(function (nm, i) {
+      var shown = al[nm] && al[nm] !== nm ? nm + '（圖上顯示：' + al[nm] + '）' : nm;
+      return '<li class="' + (on[nm] ? '' : 'off') + '" data-li="' + i + '"><span class="ord-grip" title="按住拖曳到想要的位置">⠿</span><span class="ord-name">' + esc(shown) + (on[nm] ? '' : '<span class="muted">（未勾選）</span>') + '</span>' +
+        '<span class="ord-btns"><button type="button" class="mini-btn" data-ord="top" data-oi="' + i + '" title="移到最前面"' + (i ? '' : ' disabled') + '>最前</button>' +
+        '<button type="button" class="mini-btn" data-ord="up" data-oi="' + i + '" title="往前"' + (i ? '' : ' disabled') + '>▲</button>' +
+        '<button type="button" class="mini-btn" data-ord="down" data-oi="' + i + '" title="往後"' + (i < list.length - 1 ? '' : ' disabled') + '>▼</button></span></li>';
+    }).join('');
+  }
+  function setStOrder(list) {
+    var cat = $('gCat').value; if (!cat) return;
+    st.meta.stOrder = st.meta.stOrder || {};
+    if (list) st.meta.stOrder[cat] = list; else delete st.meta.stOrder[cat];
+    saveForm(); renderChartForm();
+    if (lastCharts && lastChartOpts && lastChartOpts.cat === cat) $('gGo').click();
+  }
+  $('gOrdBtn').addEventListener('click', function (e) { e.preventDefault(); var b = $('gOrd'); b.hidden = !b.hidden; if (!b.hidden) { $('gStOrd').hidden = true; renderOrd(); } });
   $('gOrdDone').addEventListener('click', function () { $('gOrd').hidden = true; });
   $('gOrdReset').addEventListener('click', function () { setOrder(null); toast('已恢復預設順序'); });
-  // 重排後保留清單捲動位置（重畫清單會回到最上面）
-  function setOrderKeep(list) { var box = $('gOrdList'), y = box.scrollTop; setOrder(list); box.scrollTop = y; }
-  $('gOrdList').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-ord]'); if (!b || b.disabled) return;
-    var list = curItemList(), i = +b.getAttribute('data-oi'), k = b.getAttribute('data-ord'), it = list[i];
-    list.splice(i, 1);
-    list.splice(k === 'top' ? 0 : k === 'up' ? i - 1 : i + 1, 0, it);
-    setOrderKeep(list);
+  $('gStOrdBtn').addEventListener('click', function (e) { e.preventDefault(); var b = $('gStOrd'); b.hidden = !b.hidden; if (!b.hidden) { $('gOrd').hidden = true; renderStOrd(); } });
+  $('gStOrdDone').addEventListener('click', function () { $('gStOrd').hidden = true; });
+  $('gStOrdReset').addEventListener('click', function () { setStOrder(null); toast('已恢復預設順序'); });
+  // 測項順序、測站順序共用同一套「最前／▲／▼」與拖曳；cfg 指定用哪一份清單
+  var ORDS = [
+    { box: 'gOrdList', cur: function () { return curItemList(); }, set: setOrder },
+    { box: 'gStOrdList', cur: function () { return curStList(); }, set: setStOrder }
+  ];
+  ORDS.forEach(function (cfg) {
+    // 重排後保留清單捲動位置（重畫清單會回到最上面）
+    cfg.keep = function (list) { var box = $(cfg.box), y = box.scrollTop; cfg.set(list); box.scrollTop = y; };
+    $(cfg.box).addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ord]'); if (!b || b.disabled) return;
+      var list = cfg.cur(), i = +b.getAttribute('data-oi'), k = b.getAttribute('data-ord'), it = list[i];
+      list.splice(i, 1);
+      list.splice(k === 'top' ? 0 : k === 'up' ? i - 1 : i + 1, 0, it);
+      cfg.keep(list);
+    });
   });
   /* v1.0.18（#61）拖曳排序：按住一列（滑鼠：整列；手指：左邊的 ⠿）拖到想要的位置放開；藍線標出會插在哪裡；拉到清單上下邊緣會自動捲動 */
-  (function () {
-    var box = $('gOrdList'), drag = null;
+  ORDS.forEach(function (cfg) {
+    var box = $(cfg.box), drag = null;
     function rows() { return Array.prototype.slice.call(box.querySelectorAll('li[data-li]')); }
     function clearMarks() { rows().forEach(function (li) { li.classList.remove('drop-before', 'drop-after'); }); }
     function targetOf(y) {
@@ -1348,14 +1389,14 @@
       var d = drag; drag = null;
       clearMarks(); box.classList.remove('is-dragging'); if (d.li) d.li.classList.remove('dragging');
       if (!d.on || d.to == null) return;
-      var list = curItemList(), it = list[d.from], to = d.to > d.from ? d.to - 1 : d.to;
+      var list = cfg.cur(), it = list[d.from], to = d.to > d.from ? d.to - 1 : d.to;
       if (to === d.from) return;
       list.splice(d.from, 1); list.splice(to, 0, it);
-      setOrderKeep(list);
+      cfg.keep(list);
     }
     box.addEventListener('pointerup', end);
     box.addEventListener('pointercancel', function () { if (!drag) return; var d = drag; drag = null; clearMarks(); box.classList.remove('is-dragging'); if (d.li) d.li.classList.remove('dragging'); });
-  })();
+  });
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function periodSel() {
     var fy = +$('gFromY').value, fm = +$('gFromM').value, ty = +$('gToY').value, tm = +$('gToM').value;
