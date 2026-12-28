@@ -466,9 +466,12 @@
       ctx.beginPath(); ctx.moveTo(L.left, y); ctx.lineTo(L.left + L.plotW, y); ctx.stroke();
       if (!hide.yTicks) { ctx.fillStyle = '#3b4456'; ctx.fillText(fmt(t, dec), L.left - 8, y); }
     });
-    // v1.0.22（#72）施工階段的分界線往上畫進繪圖區：日期不論橫寫、斜寫或直寫，
-    // 都能一眼看出分界落在哪兩根長條之間。畫在長條之前，不會蓋住長條。
-    if (L.phases.length > 1) {
+    // v1.0.24（#74）施工階段的分界線往上畫進繪圖區——只在「光看日期分不出來」時才畫：
+    // 斜寫（0<rot<90）時日期會斜跨到隔壁格、位置對不齊，需要這條線；
+    // 橫寫 0° 與直寫 90° 時每個日期都待在自己那一格、邊界線也已經穿過日期區，就不畫（避免多餘線條）；
+    // 日期整個不顯示時同樣要畫，否則沒有任何東西標出分界。畫在長條之前，不會蓋住長條。
+    var needCut = hide.xTicks || (L.rot > 0 && L.rot < 90);
+    if (L.phases.length > 1 && needCut) {
       ctx.save(); ctx.strokeStyle = '#b9c0cf'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
       ctx.beginPath();
       L.phases.forEach(function (p, i) {
