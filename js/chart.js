@@ -11,6 +11,10 @@
   var PALETTE = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47', '#264478', '#9E480E', '#636363', '#997300', '#255E91', '#43682B',
     '#E377C2', '#8E44AD', '#16A085', '#17BECF', '#BCBD22', '#C2185B', '#C5B0D5', '#C49C94', '#98DF8A', '#1B1B1B', '#FFBB78', '#7B68EE'];
   var SINGLE = '#5B9BD5', STD = '#E03131', STD_LO = '#1238A6';
+  var RAD = Math.PI / 180;
+  // X 軸標籤旋轉後佔的高度；以及相鄰兩個標籤不重疊所需的間距（0° 看文字長度，斜寫看垂直於文字的間距）
+  function labH(rot, mx, f) { return !rot ? f + 6 : rot === 90 ? mx + 8 : mx * Math.sin(rot * RAD) + f * Math.cos(rot * RAD) * 0.9 + 4; }
+  function needSlot(rot, mx, f) { return !rot ? mx + 10 : f * 1.2 / Math.sin(rot * RAD); }
   /* v1.0.16（#52）上下標：PM10／PM2.5 的數字、化學式（SO2、NO2、O3、NH3…）的數字、NOx 的 x 用下標；單位 m3、m2 用上標。
      plain：不套用的文字（測站名稱，例如「B2測站」不要變下標）。回傳 [{t, m:'n'|'sub'|'sup'}] */
   var ELEM = ' H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Ag Cd Sn Sb I Ba Pt Au Hg Tl Pb Bi ';
@@ -269,14 +273,24 @@
       L.slot = L.plotW / Math.max(1, n);
       ctx.font = font(fs.tick);
       var maxLab = Math.max.apply(null, spec.cats.map(function (c) { return ctx.measureText(c).width; }).concat([0]));
-      L.rot = maxLab + 10 > L.slot ? (fs.tick * 1.45 > L.slot * 0.72 ? 90 : 45) : 0;
-      if (L.rot === 45 && (fs.tick + 4) * 1.42 > L.slot) L.rot = 90;
-      L.labH = L.rot === 0 ? fs.tick + 6 : L.rot === 45 ? maxLab * 0.71 + fs.tick * 0.9 + 4 : maxLab + 8;
+      // v1.0.22（#73）X 軸標籤角度可以自己指定（o.xRot：''／'auto'＝自動，或 0、30、45、60、90）
+      var fixRot = (o.xRot != null && o.xRot !== '' && o.xRot !== 'auto' && isFinite(+o.xRot)) ? Math.max(0, Math.min(90, +o.xRot)) : null;
+      L.rot = fixRot != null ? fixRot
+        : maxLab + 10 > L.slot ? (fs.tick * 1.45 > L.slot * 0.72 ? 90 : 45) : 0;
+      if (fixRot == null && L.rot === 45 && (fs.tick + 4) * 1.42 > L.slot) L.rot = 90;
+      L.labH = labH(L.rot, maxLab, fs.tick);
       // 拼圖時同一張大圖的 X 軸寫法一致（o.minRot＝其他格用到最斜的角度）
-      if (o.minRot && L.rot < o.minRot && !hide.xTicks) { L.rot = o.minRot; L.labH = L.rot === 45 ? maxLab * 0.71 + fs.tick * 0.9 + 4 : maxLab + 8; }
+      if (o.minRot && L.rot < o.minRot && !hide.xTicks) { L.rot = o.minRot; L.labH = labH(L.rot, maxLab, fs.tick); }
       if (hide.xTicks) { L.rot = 0; L.labH = 0; }
-      // 45° 時第一個標籤往左下延伸，左邊界要夠
-      if (L.rot === 45) { var need = maxLab * 0.71 - L.slot / 2 + 6; if (need > L.left - 10) { L.left = need + 10; L.plotW = W - L.left - L.right; L.slot = L.plotW / Math.max(1, n); } }
+      // 斜寫時第一個標籤往左下延伸，左邊界要夠（縮字後會用實際字級再算一次）
+      function fitLeft(mx, rr) {
+        if (!(rr > 0 && rr < 90) || hide.xTicks) return false;
+        var need = mx * Math.cos(rr * RAD) - L.slot / 2 + 6;
+        if (need <= L.left - 10) return false;
+        L.left = need + 10; L.plotW = W - L.left - L.right; L.slot = L.plotW / Math.max(1, n);
+        return true;
+      }
+      fitLeft(maxLab, L.rot);
       L.legRows = 0;
       if (multi && !hide.legend) {
         ctx.font = font(fs.legend);
@@ -302,13 +316,25 @@
       L.yLines = hide.yTitle ? [] : wrapText(ctx, yTitleOf(spec), L.plotH - 10);
       if (L.yLines.length > 1) { L.left += (L.yLines.length - 1) * (fs.axis + 4); L.plotW = W - L.left - L.right; L.slot = L.plotW / Math.max(1, n); }
       // v1.0.16（#45）直寫後標籤仍比每個間距寬（長條非常密）：縮小 X 軸標籤字（最小 8px）；還是放不下才隔幾個標一個
+      // v1.0.22（#73）標籤放不下時先縮字（最小 8px），還是放不下才隔幾個標一個。
+      // 自己指定角度（含橫寫 0°）時也一樣處理，不會讓標籤疊在一起。左邊界用縮字後的實際字級再算一次。
       L.xfs = fs.tick; L.xstep = 1;
-      if (L.rot === 90 && !hide.xTicks && fs.tick * 1.2 > L.slot) {
-        L.xfs = Math.max(Math.min(8, fs.tick), Math.floor(L.slot / 1.2));
-        if (L.xfs * 1.2 > L.slot) L.xstep = Math.ceil(L.xfs * 1.2 / L.slot);
+      for (var pass = 0; pass < 2; pass++) {
+        ctx.font = font(fs.tick);
+        var mx0 = Math.max.apply(null, spec.cats.map(function (c) { return ctx.measureText(c).width; }).concat([0]));
+        L.xfs = fs.tick; L.xstep = 1;
+        if (!hide.xTicks && needSlot(L.rot, mx0, fs.tick) > L.slot) {
+          L.xfs = L.rot ? Math.max(Math.min(8, fs.tick), Math.floor(L.slot * Math.sin(L.rot * RAD) / 1.2))
+            : Math.max(Math.min(8, fs.tick), Math.floor(fs.tick * L.slot / needSlot(0, mx0, fs.tick)));
+          ctx.font = font(L.xfs);
+          var mx1 = Math.max.apply(null, spec.cats.map(function (c) { return ctx.measureText(c).width; }).concat([0]));
+          if (needSlot(L.rot, mx1, L.xfs) > L.slot) L.xstep = Math.ceil(needSlot(L.rot, mx1, L.xfs) / L.slot);
+        }
         ctx.font = font(L.xfs);
         var maxLab2 = Math.max.apply(null, spec.cats.map(function (c) { return ctx.measureText(c).width; }).concat([0]));
-        L.bottom += (maxLab2 + 8) - L.labH; L.labH = maxLab2 + 8;
+        var nh = hide.xTicks ? 0 : labH(L.rot, maxLab2, L.xfs);
+        L.bottom += nh - L.labH; L.labH = nh;
+        if (!fitLeft(maxLab2, L.rot)) break;    // 左邊界變了就用新的間距再算一次
       }
       // v1.0.21（#66）階段文字要塞進自己的區間內，不可壓到隔壁：先整體縮小（最小 8px），
       // 還是放不下的那一段改直寫（直寫只佔一個字的寬度，再窄的區間也不會超出）。
@@ -440,6 +466,19 @@
       ctx.beginPath(); ctx.moveTo(L.left, y); ctx.lineTo(L.left + L.plotW, y); ctx.stroke();
       if (!hide.yTicks) { ctx.fillStyle = '#3b4456'; ctx.fillText(fmt(t, dec), L.left - 8, y); }
     });
+    // v1.0.22（#72）施工階段的分界線往上畫進繪圖區：日期不論橫寫、斜寫或直寫，
+    // 都能一眼看出分界落在哪兩根長條之間。畫在長條之前，不會蓋住長條。
+    if (L.phases.length > 1) {
+      ctx.save(); ctx.strokeStyle = '#b9c0cf'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      L.phases.forEach(function (p, i) {
+        if (!i) return;
+        var x = Math.round(L.left + L.slot * p.i0) + 0.5;
+        if (x <= L.left + 1 || x >= L.left + L.plotW - 1) return;
+        ctx.moveTo(x, L.top); ctx.lineTo(x, L.top + L.plotH);
+      });
+      ctx.stroke(); ctx.restore();
+    }
     // Y 軸標題
     ctx.save();
     ctx.font = font(fs.axis); ctx.fillStyle = '#1b2233'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -601,11 +640,7 @@
         edges[Math.round(L.left + L.slot * (p.i1 + 1))] = 1;
       });
       ctx.beginPath();
-      // 水平線只畫在有階段的那幾段上
-      L.phases.forEach(function (p) {
-        ctx.moveTo(L.left + L.slot * p.i0, phTop + 0.5);
-        ctx.lineTo(L.left + L.slot * (p.i1 + 1), phTop + 0.5);
-      });
+      // v1.0.22（#71）不畫階段列上方的橫線，只留每一段的左右邊界線
       Object.keys(edges).forEach(function (x) {
         var xe = Math.min(L.left + L.plotW, Math.max(L.left, +x)) + 0.5;
         ctx.moveTo(xe, tickTop); ctx.lineTo(xe, phBot);

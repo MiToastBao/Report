@@ -396,3 +396,7 @@ table.mv-t th:first-child { background: #eef2f9; }
 .xt-opt { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .xt-opt input[type=text] { width: 8.5em; min-width: 0; padding: 3px 6px; }
 .chk.dim { opacity: .5; }
+
+/* v1.0.22（#73）X 軸標籤角度 */
+.opt-block .field.xrot-opt { display: flex; align-items: center; gap: .4rem; margin: .35rem 0 .15rem; font-size: .86rem; }
+.opt-block .field.xrot-opt select { flex: 1; min-width: 0; }

@@ -1212,6 +1212,7 @@
       ['gStd', 'gZero', 'gND', 'gLT', 'gNA', 'gPH', 'gStTitle', 'gStdAxis', 'gGridTitle', 'gNoStd', 'gStdOut'].forEach(function (id) { if (f[id] != null) $(id).checked = f[id]; });
       ['gShTitle', 'gShYTitle', 'gShYTicks', 'gShXTicks', 'gShStd', 'gStdSites', 'gShXTitle', 'gShNote', 'gShPhase'].forEach(function (id) { if (f[id] != null) $(id).checked = f[id]; });
       if (f.xTitle != null) $('gXTitle').value = f.xTitle;
+      if (f.xRot != null) $('gXRot').value = f.xRot;
       syncStdOut();
       if (f.fk) $('gFk').value = String(f.fk);
       if (f.leg) setRadio('gLeg', f.leg);
@@ -1458,7 +1459,7 @@
     $('gStTitleLab').hidden = m !== 'station';
     txtSum();
   }
-  ['gShTitle', 'gShYTitle', 'gShYTicks', 'gShXTicks', 'gShStd', 'gStdSites', 'gShXTitle', 'gShPhase', 'gXTitle', 'gFk'].forEach(function (id) { $(id).addEventListener('change', function () { saveForm(); txtSum(); redrawCharts(); }); });
+  ['gShTitle', 'gShYTitle', 'gShYTicks', 'gShXTicks', 'gShStd', 'gStdSites', 'gShXTitle', 'gShPhase', 'gXTitle', 'gXRot', 'gFk'].forEach(function (id) { $(id).addEventListener('change', function () { saveForm(); txtSum(); redrawCharts(); }); });
   // v1.0.21（#66）備註開關會改變 X 軸標籤本身（cats），不是只重畫：重新產生一次圖
   $('gShNote').addEventListener('change', function () { saveForm(); if (lastCharts && lastCharts.length) $('gGo').click(); });
   // 收合時標題列顯示目前設定摘要
@@ -1525,13 +1526,13 @@
   function checkedVals(id) { return Array.prototype.map.call($(id).querySelectorAll('input:checked'), function (c) { return c.value; }); }
   function saveForm() {
     if (!st.pid) return;
-    st.meta.chartForm = { cat: $('gCat').value, fromY: +$('gFromY').value, fromM: +$('gFromM').value, toY: +$('gToY').value, toM: +$('gToM').value, mode: radio('gMode'), x: radio('gX'), split: radio('gSplit'), sts: checkedVals('gSts'), items: checkedVals('gItems'), gStd: $('gStd').checked, gZero: $('gZero').checked, gND: $('gND').checked, gLT: $('gLT').checked, gNA: $('gNA').checked, gPH: $('gPH').checked, gStTitle: $('gStTitle').checked, gStdAxis: $('gStdAxis').checked, grid: $('gGrid').value, gridC: +$('gGridC').value, gridR: +$('gGridR').value, gGridTitle: $('gGridTitle').checked, gShTitle: $('gShTitle').checked, gShYTitle: $('gShYTitle').checked, gShYTicks: $('gShYTicks').checked, gShXTicks: $('gShXTicks').checked, gShStd: $('gShStd').checked, gStdSites: $('gStdSites').checked, gShXTitle: $('gShXTitle').checked, xTitle: $('gXTitle').value, gShNote: $('gShNote').checked, gShPhase: $('gShPhase').checked, gNoStd: $('gNoStd').checked, gStdOut: $('gStdOut').checked, type: radio('gType'), fk: +$('gFk').value, leg: radio('gLeg') };
+    st.meta.chartForm = { cat: $('gCat').value, fromY: +$('gFromY').value, fromM: +$('gFromM').value, toY: +$('gToY').value, toM: +$('gToM').value, mode: radio('gMode'), x: radio('gX'), split: radio('gSplit'), sts: checkedVals('gSts'), items: checkedVals('gItems'), gStd: $('gStd').checked, gZero: $('gZero').checked, gND: $('gND').checked, gLT: $('gLT').checked, gNA: $('gNA').checked, gPH: $('gPH').checked, gStTitle: $('gStTitle').checked, gStdAxis: $('gStdAxis').checked, grid: $('gGrid').value, gridC: +$('gGridC').value, gridR: +$('gGridR').value, gGridTitle: $('gGridTitle').checked, gShTitle: $('gShTitle').checked, gShYTitle: $('gShYTitle').checked, gShYTicks: $('gShYTicks').checked, gShXTicks: $('gShXTicks').checked, gShStd: $('gShStd').checked, gStdSites: $('gStdSites').checked, gShXTitle: $('gShXTitle').checked, xTitle: $('gXTitle').value, gShNote: $('gShNote').checked, gShPhase: $('gShPhase').checked, xRot: $('gXRot').value, gNoStd: $('gNoStd').checked, gStdOut: $('gStdOut').checked, type: radio('gType'), fk: +$('gFk').value, leg: radio('gLeg') };
     saveMeta();
   }
   function drawOpts(scale) {
     return { scale: scale, std: $('gStd').checked, stdAxis: $('gStdAxis').checked, zero: $('gZero').checked, marks: { nd: $('gND').checked, lt: $('gLT').checked, na: $('gNA').checked, ph: $('gPH').checked }, stationInTitle: $('gStTitle').checked, yRange: yrOf((lastChartOpts && lastChartOpts.cat) || $('gCat').value),
       // v1.0.16（#50、#51）文字顯示與大小：四種圖都適用（Excel 圖表不受影響）
-      chartType: radio('gType'), fontScale: +$('gFk').value || 1, noStdText: $('gNoStd').checked, stdOutText: $('gStdOut').checked, stdSites: $('gStdSites').checked, xTitle: $('gShXTitle').checked ? ($('gXTitle').value.trim() || '採樣日期') : '',
+      chartType: radio('gType'), fontScale: +$('gFk').value || 1, noStdText: $('gNoStd').checked, stdOutText: $('gStdOut').checked, stdSites: $('gStdSites').checked, xTitle: $('gShXTitle').checked ? ($('gXTitle').value.trim() || '採樣日期') : '', xRot: $('gXRot').value,
       hide: { title: !$('gShTitle').checked, yTitle: !$('gShYTitle').checked, yTicks: !$('gShYTicks').checked, xTicks: !$('gShXTicks').checked, stdText: !$('gShStd').checked, legend: legMode() === 'none', phase: !$('gShPhase').checked } };
   }
   $('gGo').addEventListener('click', function () {
